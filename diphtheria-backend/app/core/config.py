@@ -5,7 +5,7 @@ from functools import lru_cache
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from pydantic import Field, SecretStr, field_validator
+from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 BACKEND_ROOT = Path(__file__).resolve().parents[2]
@@ -48,6 +48,22 @@ class SecuritySettings(BaseSettings):
         le=10_485_760,
     )
     dghs_auth_validate_url: str | None = None
+
+    # Explicit local-only mode. Defaults OFF; never deploy with this enabled.
+    diph_local_api_enabled: bool = False
+    diph_local_facility_id: str | None = None
+
+    @model_validator(mode="after")
+    def validate_local_mode(self):
+        if self.diph_local_api_enabled:
+            if not self.diph_local_facility_id or not self.diph_local_facility_id.strip():
+                raise ValueError("Local mode needs DIPH_LOCAL_FACILITY_ID.")
+            if any(
+                urlsplit(origin).hostname not in {"localhost", "127.0.0.1", "::1"}
+                for origin in self.allowed_origins
+            ):
+                raise ValueError("Local mode may use only loopback CORS origins.")
+        return self
 
     @field_validator("dghs_auth_validate_url")
     @classmethod

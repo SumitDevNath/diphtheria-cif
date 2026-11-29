@@ -15,6 +15,7 @@ from sqlalchemy.orm import selectinload
 
 from app.models.diphtheria import (
     AntibioticTherapy,
+    DiphtheriaContactRow,
     DiphtheriaInvestigation,
 )
 from app.schemas.diphtheria import (
@@ -47,6 +48,9 @@ SECTION_FIELDS: dict[str, tuple[str, ...]] = {
         "bloodPressure",
         "oxygenSaturation",
         "avpu",
+        "temperatureNotMeasured",
+        "bloodPressureNotMeasured",
+        "oxygenSaturationNotMeasured",
     ),
     "background": (
         "contactKnownCase",
@@ -69,6 +73,7 @@ SECTION_FIELDS: dict[str, tuple[str, ...]] = {
         "visitDate",
         "admissionDate",
         "hospitalRecordNumber",
+        "hospitalVisitAvailable",
     ),
     "treatment": (
         "antibioticsAdministered",
@@ -180,7 +185,19 @@ def database_values(
         for key in CLINICAL_GROUPS
     }
 
+    values["treatment_dat"] = form.treatment.dat.model_dump(mode="json")
+
     return values
+
+
+def make_contact_rows(form: DiphtheriaSubmitRequest) -> list[DiphtheriaContactRow]:
+    return [
+        DiphtheriaContactRow(
+            id=UUID(row.id), position=index, name=row.name, age=row.age,
+            address=row.address, contact_number=row.contactNumber,
+        )
+        for index, row in enumerate(form.background.contacts)
+    ]
 
 
 def make_antibiotic_rows(
@@ -262,11 +279,17 @@ def to_form(
     form["background"]["travelHistory"] = deepcopy(
         record.background_travel_history
     )
+    form["background"]["contacts"] = [
+        {"id": str(row.id), "name": row.name, "age": row.age,
+         "address": row.address, "contactNumber": row.contact_number}
+        for row in sorted(record.contact_rows, key=lambda row: row.position)
+    ]
 
     form["clinical"].update(
         deepcopy(record.clinical_selections)
     )
 
+    form["treatment"]["dat"] = deepcopy(record.treatment_dat)
     form["treatment"]["antibioticRows"] = [
         {
             "id": str(row.id),
@@ -316,9 +339,8 @@ async def _fetch(
             DiphtheriaInvestigation.facility_id == facility_id,
         )
         .options(
-            selectinload(
-                DiphtheriaInvestigation.antibiotic_rows
-            )
+            selectinload(DiphtheriaInvestigation.antibiotic_rows),
+            selectinload(DiphtheriaInvestigation.contact_rows)
         )
     )
 
@@ -364,11 +386,13 @@ async def create_investigation(
 
     values = database_values(form)
     rows = make_antibiotic_rows(form)
+    contacts = make_contact_rows(form)
 
     record = DiphtheriaInvestigation(
         facility_id=facility_id,
         **values,
         antibiotic_rows=rows,
+        contact_rows=contacts,
     )
 
     async with session.begin():
@@ -397,6 +421,7 @@ async def replace_investigation(
 
     values = database_values(form)
     rows = make_antibiotic_rows(form)
+    contacts = make_contact_rows(form)
 
     async with session.begin():
         record = await _fetch(
@@ -410,12 +435,14 @@ async def replace_investigation(
             raise InvestigationVersionConflict()
 
         record.antibiotic_rows.clear()
+        record.contact_rows.clear()
         await session.flush()
 
         for name, value in values.items():
             setattr(record, name, value)
 
         record.antibiotic_rows.extend(rows)
+        record.contact_rows.extend(contacts)
         record.updated_at = func.clock_timestamp()
 
         await session.flush()

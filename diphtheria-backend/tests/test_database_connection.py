@@ -3,6 +3,8 @@
 
 import asyncio
 import sys
+from pathlib import Path
+import pytest
 
 from sqlalchemy import inspect, text
 
@@ -18,6 +20,8 @@ def windows_selector_loop() -> asyncio.AbstractEventLoop:
 
 
 def test_async_postgres_connection_and_migrated_tables() -> None:
+    if not (Path(__file__).resolve().parents[1] / ".env").is_file():
+        pytest.skip("Local PostgreSQL .env is not configured.")
     async def verify() -> None:
         engine = get_engine()
 
@@ -40,6 +44,7 @@ def test_async_postgres_connection_and_migrated_tables() -> None:
             assert {
                 "diphtheria_investigations",
                 "diphtheria_antibiotic_therapies",
+                "diphtheria_contacts",
             }.issubset(tables)
 
             async with get_session_factory()() as session:

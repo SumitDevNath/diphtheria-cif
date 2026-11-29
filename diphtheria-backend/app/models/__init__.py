@@ -4,6 +4,7 @@
 from app.models.diphtheria import (
     AntibioticTherapy,
     DiphtheriaInvestigation,
+    DiphtheriaContactRow,
 )
 
-__all__ = ["AntibioticTherapy", "DiphtheriaInvestigation"]
+__all__ = ["AntibioticTherapy", "DiphtheriaInvestigation", "DiphtheriaContactRow"]

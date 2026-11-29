@@ -44,6 +44,19 @@ def empty_clinical_selections() -> dict[str, dict[str, Any]]:
     }
 
 
+def default_dat_information() -> dict[str, Any]:
+    """Legacy records predate the DAT questionnaire; mark unavailable."""
+    return {
+        "informationAvailable": False,
+        "given": None, "notGivenReason": None, "sensitivityTestDone": False,
+        "testResult": None, "preTreatmentGiven": False, "preTreatments": [],
+        "otherPreTreatment": "", "manufacturer": "", "batchLot": "",
+        "administrationDate": "", "administrationMode": None,
+        "doseUnits": "", "sideEffectsOccurred": False,
+        "sideEffects": [], "otherSideEffect": "", "infusionContinued": None,
+    }
+
+
 class DiphtheriaInvestigation(Base):
     __tablename__ = "diphtheria_investigations"
 
@@ -51,12 +64,6 @@ class DiphtheriaInvestigation(Base):
         CheckConstraint(
             "facility_id IS NULL OR length(btrim(facility_id)) > 0",
             name="ck_diph_facility_owner",
-        ),
-        CheckConstraint(
-            "identification_ethnicity IS NULL OR "
-            "identification_ethnicity IN "
-            "('bengali', 'tribal-national', 'non-national')",
-            name="ck_diph_ethnicity",
         ),
         CheckConstraint(
             "identification_pregnancy_status IS NULL OR "
@@ -69,9 +76,12 @@ class DiphtheriaInvestigation(Base):
             name="ck_diph_temperature_unit",
         ),
         CheckConstraint(
-            "vitals_avpu IS NULL OR vitals_avpu IN "
-            "('alert', 'voice', 'pain', 'unresponsive')",
-            name="ck_diph_avpu",
+            "jsonb_typeof(vitals_avpu) = 'array'",
+            name="ck_diph_vitals_avpu_array",
+        ),
+        CheckConstraint(
+            "jsonb_typeof(treatment_dat) = 'object'",
+            name="ck_diph_dat_object",
         ),
         CheckConstraint(
             "background_contact_known_case IS NULL OR "
@@ -145,7 +155,7 @@ class DiphtheriaInvestigation(Base):
         Text, nullable=False, default=""
     )
     identification_occupation: Mapped[str | None] = mapped_column(Text)
-    identification_ethnicity: Mapped[str | None] = mapped_column(String(24))
+    identification_ethnicity: Mapped[str | None] = mapped_column(Text)
     identification_pregnancy_status: Mapped[str | None] = mapped_column(
         String(16)
     )
@@ -167,8 +177,8 @@ class DiphtheriaInvestigation(Base):
     vitals_temperature_unit: Mapped[str] = mapped_column(
         String(1),
         nullable=False,
-        default="C",
-        server_default=text("'C'"),
+        default="F",
+        server_default=text("'F'"),
     )
     vitals_blood_pressure: Mapped[str] = mapped_column(
         Text, nullable=False, default=""
@@ -176,7 +186,18 @@ class DiphtheriaInvestigation(Base):
     vitals_oxygen_saturation: Mapped[str] = mapped_column(
         Text, nullable=False, default=""
     )
-    vitals_avpu: Mapped[str | None] = mapped_column(String(16))
+    vitals_temperature_not_measured: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=text("false")
+    )
+    vitals_blood_pressure_not_measured: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=text("false")
+    )
+    vitals_oxygen_saturation_not_measured: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=text("false")
+    )
+    vitals_avpu: Mapped[list[str]] = mapped_column(
+        JSONB, nullable=False, default=list
+    )
 
     # Background
     background_contact_known_case: Mapped[str | None] = mapped_column(
@@ -211,6 +232,14 @@ class DiphtheriaInvestigation(Base):
     )
     background_travel_history: Mapped[Any | None] = mapped_column(JSONB)
 
+    contact_rows: Mapped[list[DiphtheriaContactRow]] = relationship(
+        back_populates="investigation",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+        lazy="selectin",
+        order_by="DiphtheriaContactRow.position",
+    )
+
     # Vaccination
     vaccination_available: Mapped[bool] = mapped_column(
         Boolean,
@@ -226,6 +255,9 @@ class DiphtheriaInvestigation(Base):
 
     # Clinical
     clinical_onset_date: Mapped[date | None] = mapped_column(Date)
+    clinical_hospital_visit_available: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=text("false")
+    )
     clinical_selections: Mapped[dict[str, Any]] = mapped_column(
         JSONB,
         nullable=False,
@@ -244,12 +276,39 @@ class DiphtheriaInvestigation(Base):
         String(3)
     )
 
+    treatment_dat: Mapped[dict[str, Any]] = mapped_column(
+        JSONB, nullable=False,
+        default=default_dat_information,
+    )
+
     antibiotic_rows: Mapped[list[AntibioticTherapy]] = relationship(
         back_populates="investigation",
         cascade="all, delete-orphan",
         passive_deletes=True,
         lazy="selectin",
         order_by="AntibioticTherapy.position",
+    )
+
+
+class DiphtheriaContactRow(Base):
+    __tablename__ = "diphtheria_contacts"
+    __table_args__ = (
+        UniqueConstraint("investigation_id", "position", name="uq_diph_contact_position"),
+        CheckConstraint("position >= 0", name="ck_diph_contact_position"),
+    )
+    investigation_id: Mapped[UUID] = mapped_column(
+        PG_UUID(as_uuid=True),
+        ForeignKey("diphtheria_investigations.id", ondelete="CASCADE"),
+        primary_key=True,
+    )
+    id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), primary_key=True)
+    position: Mapped[int] = mapped_column(Integer, nullable=False)
+    name: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    age: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    address: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    contact_number: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    investigation: Mapped[DiphtheriaInvestigation] = relationship(
+        back_populates="contact_rows"
     )
 
 

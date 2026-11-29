@@ -1,254 +1,81 @@
+"""Opt-in true PostgreSQL integration test. Requires migrated empty *_test DB.
 
-"""Opt-in PostgreSQL test against an empty, isolated *_test database."""
-
+Create .env.test with DB_ values pointing to an isolated PostgreSQL database.
+This test NEVER touches the development database and cleans up its synthetic row.
+"""
 import asyncio
-import sys
-from copy import deepcopy
-from datetime import date
 from pathlib import Path
+from datetime import date
 from uuid import UUID
-
-import httpx
+import sys
 import pytest
-from sqlalchemy import delete, func, inspect, select
-from sqlalchemy.ext.asyncio import (
-    async_sessionmaker,
-    create_async_engine,
-)
-
-from app.api.dependencies import (
-    get_trusted_submission_context,
-    require_ndss_access,
-)
-from app.core.config import Settings, get_settings
+import httpx
+from sqlalchemy import delete,select,func
+from sqlalchemy.ext.asyncio import create_async_engine,async_sessionmaker
+from app.core.config import Settings,get_settings
+from app.db.session import build_database_url,get_db
+from app.api.dependencies import require_ndss_access
 from app.core.dghs_auth import FacilityPrincipal
-from app.db.session import build_database_url, get_db
 from app.main import app
 from app.models.diphtheria import DiphtheriaInvestigation
-from app.validation.diphtheria import SubmissionContext
-from tests.test_diphtheria_validation import complete_form
+from tests.fixtures_diphtheria import complete_form
 
+ROOT=Path(__file__).resolve().parents[1]
+BASE='/api/v1/diphtheria/investigations'
 
-TEST_ENV_FILE = (
-    Path(__file__).resolve().parents[1] / ".env.test"
-)
+def principal(fid):return FacilityPrincipal(id=1,role='facility',facility_id=fid,is_active=True,status='active')
 
-BASE = "/api/v1/diphtheria/investigations"
-
-
-def principal(facility_id: str) -> FacilityPrincipal:
-    return FacilityPrincipal(
-        id=2,
-        role="facility",
-        facility_id=facility_id,
-        is_active=True,
-        status="active",
-    )
-
-
-def test_crud_and_cross_facility_isolation():
-    if not TEST_ENV_FILE.is_file():
-        pytest.skip(
-            "Dedicated .env.test is not configured."
-        )
-
-    test_settings = Settings(
-        _env_file=TEST_ENV_FILE
-    )
-    dev_settings = get_settings()
-
-    assert test_settings.db_name.endswith("_test")
-
-    assert (
-        test_settings.db_host,
-        test_settings.db_port,
-        test_settings.db_name,
-    ) != (
-        dev_settings.db_host,
-        dev_settings.db_port,
-        dev_settings.db_name,
-    )
-
+def test_full_roundtrip_and_cross_facility_ownership():
+    path=ROOT/'.env.test'
+    if not path.is_file():pytest.skip('No isolated .env.test (create a *_test database).')
+    config=Settings(_env_file=path)
+    assert config.db_name.endswith('_test')
+    assert config.db_name!=get_settings().db_name
     async def scenario():
-        engine = create_async_engine(
-            build_database_url(test_settings)
-        )
-
-        factory = async_sessionmaker(
-            engine,
-            expire_on_commit=False,
-        )
-
-        created_id: UUID | None = None
-
-        async def test_db():
-            async with factory() as session:
-                yield session
-
-        app.dependency_overrides[
-            require_ndss_access
-        ] = lambda: principal("47")
-
-        app.dependency_overrides[
-            get_trusted_submission_context
-        ] = lambda: SubmissionContext(
-            date_of_birth=date(2010, 1, 1),
-            today=date(2026, 11, 9),
-        )
-
-        app.dependency_overrides[
-            get_db
-        ] = test_db
-
+        engine=create_async_engine(build_database_url(config))
+        factory=async_sessionmaker(engine,expire_on_commit=False)
+        created_id=None
+        async def db():
+            async with factory() as session:yield session
+        app.dependency_overrides[get_db]=db
+        app.dependency_overrides[require_ndss_access]=lambda:principal('A')
         try:
-            async with engine.connect() as connection:
-                tables = await connection.run_sync(
-                    lambda conn: inspect(
-                        conn
-                    ).get_table_names()
-                )
-
-                assert {
-                    "diphtheria_investigations",
-                    "diphtheria_antibiotic_therapies",
-                } <= set(tables)
-
-                existing_count = (
-                    await connection.execute(
-                        select(func.count()).select_from(
-                            DiphtheriaInvestigation
-                        )
-                    )
-                ).scalar_one()
-
-                assert existing_count == 0, (
-                    "Test DB must initially contain no investigations."
-                )
-
-            async with httpx.AsyncClient(
-                transport=httpx.ASGITransport(app=app),
-                base_url="http://testserver",
-            ) as client:
-                payload = complete_form()
-
-                payload["background"][
-                    "similarIllnessInFamily"
-                ] = None
-
-                payload["background"][
-                    "healthcareVisit"
-                ] = None
-
-                created = await client.post(
-                    BASE,
-                    json=payload,
-                )
-
-                assert created.status_code == 201, created.text
-
-                created_id = UUID(
-                    created.json()["id"]
-                )
-
-                assert created.json()["form"] == payload
-
-                first_etag = created.headers["ETag"]
-                path = f"{BASE}/{created_id}"
-
+            async with factory() as session:
+                assert (await session.scalar(select(func.count()).select_from(DiphtheriaInvestigation)))==0, 'Test DB must start empty'
+            async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app),base_url='http://127.0.0.1') as client:
+                original=complete_form()
+                result=await client.post(BASE,json=original)
+                assert result.status_code==201, result.text
+                created_id=UUID(result.json()['id'])
+                assert result.json()['form']==original
+                etag=result.headers['etag']
                 async with factory() as session:
-                    saved = await session.get(
-                        DiphtheriaInvestigation,
-                        created_id,
-                    )
-
-                    assert saved is not None
-                    assert saved.facility_id == "47"
-
-                owned_get = await client.get(path)
-                assert owned_get.status_code == 200
-
-                # Simulate a different DGHS facility.
-                app.dependency_overrides[
-                    require_ndss_access
-                ] = lambda: principal("99")
-
-                assert (
-                    await client.get(path)
-                ).status_code == 404
-
-                assert (
-                    await client.put(
-                        path,
-                        json=payload,
-                        headers={
-                            "If-Match": first_etag,
-                        },
-                    )
-                ).status_code == 404
-
-                # Restore the authorized facility.
-                app.dependency_overrides[
-                    require_ndss_access
-                ] = lambda: principal("47")
-
-                updated = deepcopy(payload)
-
-                updated["vitals"]["temperature"] = "37.5"
-
-                changed = await client.put(
-                    path,
-                    json=updated,
-                    headers={
-                        "If-Match": first_etag,
-                    },
-                )
-
-                assert changed.status_code == 200, changed.text
-                assert changed.json()["form"] == updated
-
-                assert changed.headers["ETag"] != first_etag
-
-                assert (
-                    await client.put(
-                        path,
-                        json=payload,
-                        headers={
-                            "If-Match": first_etag,
-                        },
-                    )
-                ).status_code == 412
-
-                assert (
-                    await client.get(path)
-                ).json()["form"] == updated
-
-                assert (
-                    await client.delete(path)
-                ).status_code == 405
-
+                    saved=await session.get(DiphtheriaInvestigation,created_id)
+                    assert saved.facility_id=='A'
+                app.dependency_overrides[require_ndss_access]=lambda:principal('B')
+                assert (await client.get(f'{BASE}/{created_id}')).status_code==404
+                assert (await client.put(f'{BASE}/{created_id}',json=original,headers={'If-Match':etag})).status_code==404
+                app.dependency_overrides[require_ndss_access]=lambda:principal('A')
+                modified=complete_form();modified['vitals']['temperature']='100.0'
+                # Preserve UI identifiers across complete PUT roundtrip.
+                modified['treatment']['antibioticRows']=original['treatment']['antibioticRows']
+                modified['background']['contacts']=original['background']['contacts']
+                changed=await client.put(f'{BASE}/{created_id}',json=modified,headers={'If-Match':etag})
+                assert changed.status_code==200,changed.text
+                assert changed.json()['form']==modified
+                assert changed.headers['etag']!=etag
+                assert (await client.put(f'{BASE}/{created_id}',json=modified,headers={'If-Match':etag})).status_code==412
+                assert (await client.get(f'{BASE}/{created_id}')).json()['form']==modified
+                assert (await client.delete(f'{BASE}/{created_id}')).status_code==405
         finally:
             try:
-                if created_id is not None:
-                    # Delete only this test's own synthetic record.
+                if created_id:
                     async with factory() as session:
-                        await session.execute(
-                            delete(
-                                DiphtheriaInvestigation
-                            ).where(
-                                DiphtheriaInvestigation.id
-                                == created_id
-                            )
-                        )
-
+                        await session.execute(delete(DiphtheriaInvestigation).where(DiphtheriaInvestigation.id==created_id))
                         await session.commit()
             finally:
                 app.dependency_overrides.clear()
                 await engine.dispose()
-
-    if sys.platform == "win32":
-        with asyncio.Runner(
-            loop_factory=asyncio.SelectorEventLoop
-        ) as runner:
-            runner.run(scenario())
-    else:
-        asyncio.run(scenario())
+    if sys.platform=='win32':
+        with asyncio.Runner(loop_factory=asyncio.SelectorEventLoop) as runner:runner.run(scenario())
+    else: asyncio.run(scenario())

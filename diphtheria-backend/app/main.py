@@ -28,7 +28,7 @@ def create_app(
     app = FastAPI(
         title="Diphtheria CIF API",
         description="NDSS Diphtheria Case Investigation Form backend.",
-        version="0.6.0",
+        version="0.8.0",
     )
 
     app.include_router(investigation_router)
@@ -38,80 +38,40 @@ def create_app(
         return {"status": "ok"}
 
     @app.exception_handler(RequestValidationError)
-    async def request_validation_handler(
-        request: Request,
-        exc: RequestValidationError,
-    ) -> JSONResponse:
+    async def request_validation_handler(request: Request, exc: RequestValidationError) -> JSONResponse:
         errors: dict[str, str] = {}
-
+        body = exc.body if isinstance(exc.body, dict) else {}
         for issue in exc.errors():
-            location = list(issue.get("loc", ()))
-
-            if location and location[0] == "body":
-                location.pop(0)
-
+            loc = list(issue.get("loc", ()))
+            if loc and loc[0] == "body":
+                loc.pop(0)
             field = "form"
-
-            if location:
-                section = str(location[0])
-                field = section
-
-                if len(location) > 1:
-                    field = f"{section}-{location[1]}"
-
-                    if (
-                        section == "treatment"
-                        and location[1] == "antibioticRows"
-                    ):
+            if loc:
+                section = str(loc[0]); field = section
+                if len(loc) > 1:
+                    field = f"{section}-{loc[1]}"
+                    if section == "treatment" and loc[1] == "dat" and len(loc) > 2:
+                        field = f"treatment-dat-{loc[2]}"
+                    elif section == "background" and loc[1] == "contacts":
+                        field = "background-contacts"
+                        if len(loc) >= 4 and isinstance(loc[2], int):
+                            rows = body.get("background", {}).get("contacts", []) if isinstance(body.get("background"), dict) else []
+                            if isinstance(rows, list) and loc[2] < len(rows) and isinstance(rows[loc[2]], dict):
+                                try:
+                                    field = f"background-contact-{UUID(rows[loc[2]]['id'])}-{loc[3]}"
+                                except (KeyError, ValueError, TypeError):
+                                    pass
+                    elif section == "treatment" and loc[1] == "antibioticRows":
                         field = "treatment-antibioticRows"
-
-                        if (
-                            len(location) >= 4
-                            and isinstance(location[2], int)
-                        ):
-                            body = exc.body
-
-                            rows = (
-                                body.get(
-                                    "treatment", {}
-                                ).get("antibioticRows", [])
-                                if isinstance(body, dict)
-                                and isinstance(
-                                    body.get("treatment"), dict
-                                )
-                                else []
-                            )
-
-                            if (
-                                isinstance(rows, list)
-                                and 0 <= location[2] < len(rows)
-                            ):
-                                row = rows[location[2]]
-
-                                if (
-                                    isinstance(row, dict)
-                                    and isinstance(
-                                        row.get("id"), str
-                                    )
-                                ):
-                                    try:
-                                        row_id = str(UUID(row["id"]))
-                                        field = (
-                                            f"treatment-{row_id}-"
-                                            f"{location[3]}"
-                                        )
-                                    except ValueError:
-                                        pass
-
-            errors.setdefault(
-                field,
-                "Invalid or missing field value.",
-            )
-
-        return JSONResponse(
-            status_code=422,
-            content={"errors": errors},
-        )
+                        if len(loc) >= 4 and isinstance(loc[2], int):
+                            rows = body.get("treatment", {}).get("antibioticRows", []) if isinstance(body.get("treatment"), dict) else []
+                            if isinstance(rows, list) and loc[2] < len(rows) and isinstance(rows[loc[2]], dict):
+                                try:
+                                    field = f"treatment-{UUID(rows[loc[2]]['id'])}-{loc[3]}"
+                                except (KeyError, ValueError, TypeError):
+                                    pass
+            errors.setdefault(field, "Invalid or missing field value.")
+        return JSONResponse(status_code=422, content={"errors": errors})
 
     @app.exception_handler(SubmissionValidationError)
     async def submission_validation_handler(
@@ -166,6 +126,7 @@ def create_app(
             "Authorization",
             "Content-Type",
             "If-Match",
+            "X-Diphtheria-Local-Dev",
         ],
         expose_headers=["ETag", "Location"],
     )

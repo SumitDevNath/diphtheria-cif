@@ -14,7 +14,6 @@ from fastapi import (
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.dependencies import (
-    get_trusted_submission_context,
     require_ndss_access,
 )
 from app.core.dghs_auth import FacilityPrincipal
@@ -49,14 +48,11 @@ async def create(
     response: Response,
     principal: FacilityPrincipal = Depends(require_ndss_access),
     session: AsyncSession = Depends(get_db),
-    context: SubmissionContext = Depends(
-        get_trusted_submission_context
-    ),
 ) -> InvestigationResponse:
     record = await create_investigation(
         session,
         payload,
-        context,
+        SubmissionContext(),
         principal.facility_id,
     )
 
@@ -108,9 +104,6 @@ async def replace(
     ),
     principal: FacilityPrincipal = Depends(require_ndss_access),
     session: AsyncSession = Depends(get_db),
-    context: SubmissionContext = Depends(
-        get_trusted_submission_context
-    ),
 ) -> InvestigationResponse:
     if if_match is None:
         raise HTTPException(
@@ -123,7 +116,7 @@ async def replace(
             session,
             investigation_id,
             payload,
-            context,
+            SubmissionContext(),
             principal.facility_id,
             if_match,
         )

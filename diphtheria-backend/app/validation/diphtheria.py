@@ -1,332 +1,274 @@
+"""Submit-time validation synchronized to 2026-11-26 React CIF and requirements.
 
-"""Final-submission validation matching the authoritative React validation rules."""
-
-import re
+Standalone local mode does not require shared NDSS patient demographics,
+Travel History or Vaccination History. Those modules retain their own ownership.
+"""
+from __future__ import annotations
 from dataclasses import dataclass
 from datetime import date
-from uuid import UUID
+from decimal import Decimal, InvalidOperation
+import re
 from typing import Callable
+from uuid import UUID
 
 from pydantic import JsonValue, ValidationError
-
-from app.schemas.diphtheria import (
-    ClinicalSelection,
-    DiphtheriaFormData,
-    FacilityOption,
-)
+from app.schemas.diphtheria import DiphtheriaFormData, ClinicalSelection, FacilityOption
 from app.utils.dates import local_today, parse_dmy
-from app.validation.required import REQUIRED_FIELDS
 
 TravelValidator = Callable[[JsonValue | None], str | None]
-
-# Copy values from the current frontend constants (not clinical reference data).
-CLINICAL_OPTIONS: dict[str, tuple[str, ...]] = {
-    "symptoms": (
-        "Fever", "Sore throat", "Difficulty swallowing", "Difficulty breathing",
-        "Nasal regurgitation", "Bloody nasal discharge", "Ear discharge",
-        "Drooling of saliva", "Change in voice", "Swollen neck", "Skin ulcers",
-    ),
-    "signs": (
-        "Pseudomembrane", "Gross cervical lymphadenopathy", "Chest indrawing",
-        "Fast breathing rate", "Stridor", "Central cyanosis", "Fast heart rate",
-        "Decreased capillary refill (>3 s)", "Weakness", "Lethargy", "Restlessness",
-    ),
-    "complications": (
-        "Respiratory distress", "Shock", "Irregular heart rate",
-        "Peripheral neuritis/neuropathy", "Kidney failure",
-        "Cutaneous necrotic lesions",
-    ),
-    "comorbidConditions": (
-        "Malnutrition", "Measles", "Acute watery diarrhoea", "HIV suspected",
-        "Tuberculosis suspected", "Jaundice", "Pregnancy",
-    ),
-}
-PREDEFINED_MEDICATIONS = frozenset(
-    ("Penicillin", "Erythromycin", "Azithromycin", "Steroids")
-)
-OTHER_MEDICATION = "Other — specify"
-CAREGIVER_OPTIONS = frozenset(("0", "1", "2", "3", "3+"))
-INTEGER_PATTERN = re.compile(r"\d+", re.ASCII)
+INTEGER = re.compile(r"\d+", re.ASCII)
+DECIMAL = re.compile(r"-?(?:\d+(?:\.\d+)?|\.\d+)", re.ASCII)
 UNSIGNED_DECIMAL = re.compile(r"(?:\d+(?:\.\d+)?|\.\d+)", re.ASCII)
-SIGNED_DECIMAL = re.compile(r"-?(?:\d+(?:\.\d+)?|\.\d+)", re.ASCII)
-BP_PATTERN = re.compile(r"(\d+)\s*/\s*(\d+)", re.ASCII)
-SCHOOL_PATTERN = re.compile(r"\b(teacher|student)\b", re.IGNORECASE)
-
+BP = re.compile(r"(\d+)\s*/\s*(\d+)", re.ASCII)
+SCHOOL = re.compile(r"\b(teacher|student)\b", re.IGNORECASE)
+DAT_DATE = re.compile(r"(\d{2})/(\d{2})/(\d{2})", re.ASCII)
+CAREGIVER_OPTIONS = frozenset({"0", "1", "2", "3", "3+"})
+MEDICATIONS = frozenset({"Penicillin", "Erythromycin", "Azithromycin", "Steroids"})
+OTHER_MEDICATION = "Other — specify"
+CLINICAL_OPTIONS: dict[str, tuple[str, ...]] = {
+    "symptoms": ("Fever", "Sore throat", "Difficulty swallowing", "Difficulty breathing",
+                 "Nasal regurgitation", "Bloody nasal discharge", "Ear discharge",
+                 "Drooling of saliva", "Change in voice", "Swollen neck", "Skin ulcers"),
+    "signs": ("Pseudomembrane", "Gross cervical lymphadenopathy", "Chest indrawing",
+              "Fast breathing rate", "Stridor", "Central cyanosis", "Fast heart rate",
+              "Decreased capillary refill (>3 s)", "Weakness", "Lethargy", "Restlessness"),
+    "complications": ("Respiratory distress", "Shock", "Irregular heart rate",
+                      "Peripheral neuritis/neuropathy", "Kidney failure",
+                      "Cutaneous necrotic lesions"),
+    "comorbidConditions": ("Malnutrition", "Measles", "Acute watery diarrhoea",
+                           "HIV suspected", "Tuberculosis suspected", "Jaundice", "Pregnancy"),
+}
 
 @dataclass(frozen=True)
 class SubmissionContext:
-    """Trusted NDSS demographic values; never read these from CIF JSON."""
-
+    """Optional authenticated NDSS context for future integration."""
     date_of_birth: date | None = None
     sex: str | None = None
     travel_validator: TravelValidator | None = None
-    today: date | None = None  # Optional deterministic clock for tests.
-
+    today: date | None = None
 
 class SubmissionValidationError(ValueError):
-    """Safe field-level errors using the existing frontend DOM field IDs."""
-
     def __init__(self, errors: dict[str, str]) -> None:
         self.errors = errors
-        super().__init__("Diphtheria investigation validation failed.")
-
+        super().__init__("Diphtheria submission validation failed.")
 
 def normalize(value: str) -> str:
     return " ".join(value.split()).lower()
 
-
-def required(section: str, field: str) -> bool:
-    return REQUIRED_FIELDS[section][field]
-
-
-def format_request_errors(
-    exc: ValidationError, payload: dict[str, object] | None = None
-) -> dict[str, str]:
-    """Map structural Pydantic errors to UI field IDs without echoing input."""
-    errors: dict[str, str] = {}
+def format_request_errors(exc: ValidationError, payload: dict | None = None) -> dict[str,str]:
+    """Safe UI IDs, without echoing patient data in the error body."""
+    result: dict[str,str] = {}
     for issue in exc.errors(include_input=False, include_url=False):
-        loc = issue["loc"]
-        field_id = "form"
-        if loc:
-            section = str(loc[0])
-            field_id = section
-            if len(loc) > 1:
-                if section == "treatment" and loc[1] == "antibioticRows":
-                    field_id = "treatment-antibioticRows"
-                    if len(loc) > 3 and isinstance(loc[2], int):
-                        rows = (payload or {}).get("treatment")
-                        if isinstance(rows, dict):
-                            row_list = rows.get("antibioticRows")
-                            if isinstance(row_list, list) and loc[2] < len(row_list):
-                                row = row_list[loc[2]]
-                                if isinstance(row, dict) and isinstance(row.get("id"), str):
-                                    try:
-                                        row_id = str(UUID(row["id"]))
-                                        field_id = f"treatment-{row_id}-{loc[3]}"
-                                    except ValueError:
-                                        pass
-                else:
-                    field_id = f"{section}-{loc[1]}"
-        errors.setdefault(field_id, "Invalid or missing field value.")
-    return errors
+        loc = [str(item) for item in issue["loc"]]
+        if not loc:
+            field = "form"
+        elif loc[0] == "treatment" and len(loc) >= 3 and loc[1] == "dat":
+            field = "treatment-dat-" + loc[2]
+        elif loc[0] == "background" and len(loc) >= 4 and loc[1] == "contacts":
+            field = f"background-contacts" # No trusted row ID on malformed data.
+        else:
+            field = "-".join(loc[:2])
+        result.setdefault(field, "Invalid or missing field value.")
+    return result
 
+def validate_facility(value: FacilityOption | None, field_id: str,
+                      fail: Callable[[str,str],None]) -> None:
+    if value is None or not value.id.strip() or not value.name.strip():
+        fail(field_id, "Select a valid healthcare facility.")
 
-def validate_submission(data: DiphtheriaFormData, *, context: SubmissionContext) -> None:
-    """Validate a final CIF; draft schemas do not run these mandatory checks."""
-    errors: dict[str, str] = {}
+def validate_clinical_group(value: ClinicalSelection, group: str,
+                            fail: Callable[[str,str],None]) -> None:
+    predefined = {normalize(x) for x in CLINICAL_OPTIONS[group]}
+    custom = [normalize(x) for x in value.customOptions]
+    selected = [normalize(x) for x in value.selected]
+    field_id = f"clinical-{group}"
+    if not all(custom) or len(set(custom)) != len(custom) or any(x in predefined for x in custom):
+        fail(field_id, "Custom options must be unique and not predefined.")
+    if not all(selected) or len(set(selected)) != len(selected):
+        fail(field_id, "Remove blank or duplicate selections.")
+    if any(x not in predefined and x not in custom for x in selected):
+        fail(field_id, "Remove invalid selections.")
+    if value.otherSelected and (value.otherDraft.strip() or not set(selected).intersection(custom)):
+        fail(field_id, "Save and select the Other value before submitting.")
+    if not selected:
+        fail(field_id, "Select at least one option.")
+
+def validate_submission(data: DiphtheriaFormData, *,
+                        context: SubmissionContext | None = None) -> None:
+    context = context or SubmissionContext()
     today = context.today or local_today()
-
-    def fail(field_id: str, message: str) -> None:
-        errors.setdefault(field_id, message)
-
-    def check_required(section: str, field: str, value: object, message: str) -> None:
-        if required(section, field) and (
-            value is None or isinstance(value, str) and not value.strip()
-        ):
-            fail(f"{section}-{field}", message)
-
-    def check_date(field_id: str, value: str, is_required: bool) -> date | None:
+    errors: dict[str,str] = {}
+    def fail(key: str, message: str) -> None:
+        errors.setdefault(key,message)
+    def req(key: str, value: str | None, message="This field is required.") -> None:
+        if value is None or not value.strip():
+            fail(key,message)
+    def check_date(key: str, value: str, *, mandatory=False, future=False) -> date | None:
         if not value.strip():
-            if is_required:
-                fail(field_id, "Date is required.")
+            if mandatory: fail(key,"Date is required.")
             return None
         try:
             parsed = parse_dmy(value)
         except ValueError:
-            fail(field_id, "Enter a valid date (DD-MM-YYYY).")
+            fail(key,"Enter a valid date (DD-MM-YYYY).")
             return None
-        if parsed is not None and parsed > today:
-            fail(field_id, "Future dates are not allowed.")
+        if parsed is not None and parsed > today and not future:
+            fail(key,"Future dates are not allowed.")
         return parsed
+    def check_number(key: str, value: str, *, mandatory=True,
+                     pattern=INTEGER, minimum: Decimal | None=None,
+                     maximum: Decimal | None=None) -> None:
+        cleaned=value.strip()
+        if not cleaned:
+            if mandatory: fail(key,"This field is required.")
+            return
+        if not pattern.fullmatch(cleaned):
+            fail(key,"Enter a valid numeric value.")
+            return
+        try:
+            number=Decimal(cleaned)
+            if not number.is_finite() or (minimum is not None and number < minimum) or (maximum is not None and number > maximum):
+                fail(key,"Enter a value within the permitted range.")
+        except InvalidOperation:
+            fail(key,"Enter a finite numeric value.")
 
-    # Trusted shared NDSS demographics are necessary to evaluate conditions.
-    birth = context.date_of_birth
-    if birth is None or birth > today:
-        fail("ndss-dateOfBirth", "Trusted NDSS date of birth is required.")
-        adult_applicable = False
-    else:
-        age = today.year - birth.year - (
-            (today.month, today.day) < (birth.month, birth.day)
-        )
-        sex = (context.sex or "").strip().lower()
-        adult_applicable = age >= 18 and sex in ("", "female", "f")
+    identification=data.identification
+    req("identification-occupation",identification.occupation,"Enter an occupation.")
+    req("identification-ethnicity",identification.ethnicity,"Enter ethnicity.")
+    if identification.occupation and SCHOOL.search(identification.occupation):
+        req("identification-schoolName",identification.schoolName,"School/Madrasha name is required.")
+    # Mother Name, Pregnancy and Examination Date have been relocated/are not rendered
+    # in the current local demo. If supplied by NDSS, validate entered dates only.
+    check_date("identification-examinationDate", identification.examinationDate)
 
-    identification = data.identification
-    check_required("identification", "occupation", identification.occupation,
-                   "Select or enter an occupation.")
-    check_required("identification", "ethnicity", identification.ethnicity,
-                   "Select ethnicity.")
-    check_date("identification-examinationDate", identification.examinationDate,
-               required("identification", "examinationDate"))
-    if identification.occupation and SCHOOL_PATTERN.search(identification.occupation.strip()):
-        check_required("identification", "schoolName", identification.schoolName,
-                       "School name is required for Teacher or Student.")
-    if adult_applicable:
-        check_required("identification", "pregnancyStatus", identification.pregnancyStatus,
-                       "Select pregnancy status.")
-        check_required("identification", "motherName", identification.motherName,
-                       "Mother's name is required.")
-
-    vitals = data.vitals
-    for field, label, pattern in (
-        ("heartRate", "Heart rate", INTEGER_PATTERN),
-        ("respiratoryRate", "Respiratory rate", INTEGER_PATTERN),
-        ("temperature", "Temperature", SIGNED_DECIMAL),
-        ("oxygenSaturation", "O₂ saturation", UNSIGNED_DECIMAL),
+    vitals=data.vitals
+    check_number("vitals-heartRate",vitals.heartRate)
+    check_number("vitals-respiratoryRate",vitals.respiratoryRate)
+    for field, skipped, pattern, max_num in (
+        ("temperature",vitals.temperatureNotMeasured,DECIMAL,None),
+        ("oxygenSaturation",vitals.oxygenSaturationNotMeasured,UNSIGNED_DECIMAL,Decimal(100)),
     ):
-        value = getattr(vitals, field).strip()
-        field_id = f"vitals-{field}"
-        if not value:
-            check_required("vitals", field, value, f"{label} is required.")
-        elif pattern.fullmatch(value) is None:
-            fail(field_id, "Enter a valid numeric value.")
-        else:
-            try:
-                number = float(value)
-                if not (-float("inf") < number < float("inf")):
-                    fail(field_id, "Enter a finite numeric value.")
-                elif field == "oxygenSaturation" and not 0 <= number <= 100:
-                    fail(field_id, "Enter a percentage from 0 to 100.")
-            except (ValueError, OverflowError):
-                fail(field_id, "Enter a valid numeric value.")
-    bp = vitals.bloodPressure.strip()
-    if not bp:
-        check_required("vitals", "bloodPressure", bp, "Blood pressure is required.")
-    elif BP_PATTERN.fullmatch(bp) is None:
-        fail("vitals-bloodPressure", "Use systolic/diastolic (e.g., 120/80).")
-    check_required("vitals", "avpu", vitals.avpu, "Select an AVPU response.")
+        if not skipped:
+            check_number(f"vitals-{field}",getattr(vitals,field),pattern=pattern,
+                         minimum=Decimal(0) if field == "oxygenSaturation" else None,
+                         maximum=max_num)
+    if not vitals.bloodPressureNotMeasured:
+        bp=vitals.bloodPressure.strip()
+        if not bp: fail("vitals-bloodPressure","Blood pressure is required.")
+        elif not BP.fullmatch(bp): fail("vitals-bloodPressure","Enter systolic/diastolic whole numbers.")
+    if not vitals.avpu:
+        fail("vitals-avpu","Select at least one AVPU response.")
+    elif len(set(vitals.avpu)) != len(vitals.avpu) or (
+        "unresponsive" in vitals.avpu and len(vitals.avpu) > 1
+    ):
+        fail("vitals-avpu","Invalid or incompatible AVPU selections.")
 
-    background = data.background
-    check_required("background", "contactKnownCase", background.contactKnownCase,
-                   "Select Yes, No or Unknown.")
+    background=data.background
+    if background.contactKnownCase is None:
+        fail("background-contactKnownCase","Select Yes, No or Unknown.")
     if background.contactKnownCase == "yes":
-        check_required("background", "contactDetails", background.contactDetails,
-                       "Contact details are required.")
-        household = background.householdSize.strip()
-        if not household:
-            check_required("background", "householdSize", household,
-                           "Enter the household count.")
-        elif INTEGER_PATTERN.fullmatch(household) is None:
-            fail("background-householdSize", "Enter a non-negative whole number.")
-        caregivers = background.caregiversTreated
-        if caregivers is None or caregivers not in CAREGIVER_OPTIONS:
-            if required("background", "caregiversTreated") or caregivers is not None:
-                fail("background-caregiversTreated", "Select the number of caregivers treated.")
-        if background.similarIllnessInFamily == "yes":
-            check_required("background", "similarIllnessDetails",
-                           background.similarIllnessDetails,
-                           "Provide details of the similar illness.")
+        seen_contacts:set[str]=set()
+        for contact in background.contacts:
+            if contact.id in seen_contacts:
+                fail("background-contacts","Contact row IDs must be unique.")
+            seen_contacts.add(contact.id)
+            check_number(f"background-contact-{contact.id}-age",contact.age,mandatory=False)
+        check_number("background-householdSize",background.householdSize)
+        if background.caregiversTreated is not None and background.caregiversTreated not in CAREGIVER_OPTIONS:
+            fail("background-caregiversTreated","Select 0, 1, 2, 3 or 3+.")
+        if background.householdSize.strip() and background.similarIllnessInFamily == "yes":
+            req("background-similarIllnessDetails",background.similarIllnessDetails)
         if background.healthcareVisit == "yes":
-            check_date("background-healthcareVisitDate", background.healthcareVisitDate,
-                       required("background", "healthcareVisitDate"))
-            validate_facility(background.healthcareFacility,
-                              "background-healthcareFacility", fail)
-        if context.travel_validator is None:
-            fail("background-travelHistory", "Travel History validation is not configured.")
-        else:
-            try:
-                result = context.travel_validator(background.travelHistory)
-                if result:
-                    fail("background-travelHistory", "Travel History validation failed.")
-            except Exception:
-                fail("background-travelHistory", "Travel History could not be validated.")
+            check_date("background-healthcareVisitDate",background.healthcareVisitDate,mandatory=True)
+            validate_facility(background.healthcareFacility,"background-healthcareFacility",fail)
+    # External Travel History and Vaccination History are not local dependencies.
+    # When a trusted travel-module validator is supplied, apply it without guessing its shape.
+    if context.travel_validator and background.travelHistory is not None:
+        try:
+            if context.travel_validator(background.travelHistory):
+                fail("background-travelHistory","Travel History validation failed.")
+        except Exception:
+            fail("background-travelHistory","Travel History validation failed.")
 
-    vaccination = data.vaccination
-    if vaccination.available:
-        check_required("vaccination", "source", vaccination.source,
-                       "Select a vaccination source.")
-        if vaccination.doses is None:
-            if required("vaccination", "doses"):
-                fail("vaccination-doses", "Select the number of doses.")
-        elif not 0 <= vaccination.doses <= 2**53 - 1:
-            fail("vaccination-doses", "Enter a valid non-negative dose count.")
-        if vaccination.doses is not None and vaccination.doses > 0:
-            check_date("vaccination-lastVaccinationDate", vaccination.lastVaccinationDate,
-                       required("vaccination", "lastVaccinationDate"))
+    clinical=data.clinical
+    check_date("clinical-onsetDate",clinical.onsetDate,mandatory=True)
+    for group in CLINICAL_OPTIONS:
+        validate_clinical_group(getattr(clinical,group),group,fail)
+    if clinical.hospitalVisitAvailable:
+        validate_facility(clinical.hospital,"clinical-hospital",fail)
+        check_date("clinical-visitDate",clinical.visitDate,mandatory=True)
+        check_date("clinical-admissionDate",clinical.admissionDate)
+        if clinical.hospitalRecordNumber and not clinical.hospitalRecordNumber.strip():
+            fail("clinical-hospitalRecordNumber","Enter a valid record number.")
 
-    clinical = data.clinical
-    for field in ("onsetDate", "visitDate", "admissionDate"):
-        check_date(f"clinical-{field}", getattr(clinical, field),
-                   required("clinical", field))
-    for group, options in CLINICAL_OPTIONS.items():
-        validate_clinical_group(getattr(clinical, group), group, options, fail)
-    validate_facility(clinical.hospital, "clinical-hospital", fail)
-    check_required("clinical", "hospitalRecordNumber", clinical.hospitalRecordNumber,
-                   "Hospital record number is required.")
-
-    treatment = data.treatment
+    treatment=data.treatment
     if treatment.antibioticsAdministered == "yes":
         if not treatment.antibioticRows:
-            fail("treatment-antibioticRows", "Add an antibiotic therapy record.")
-        seen: dict[str, str] = {}
+            fail("treatment-antibioticRows","Add an antibiotic therapy record.")
+        seen_medications:dict[str,str]={}
         for row in treatment.antibioticRows:
-            med_id = f"treatment-{row.id}-medication"
-            medication = row.medication.strip()
-            if not medication:
-                if required("treatment", "medication"):
-                    message = ("Enter the custom medication name."
-                               if row.medicationOrigin == "custom"
-                               else "Select a medication.")
-                    fail(med_id, message)
-            elif medication == OTHER_MEDICATION or row.medicationOrigin is None:
-                fail(med_id, "Specify the actual medication.")
-            elif row.medicationOrigin == "predefined" and medication not in PREDEFINED_MEDICATIONS:
-                fail(med_id, "Select a valid medication.")
+            med_id=f"treatment-{row.id}-medication"
+            med=row.medication.strip()
+            if not med:
+                fail(med_id,"Select a medication or specify Other.")
+            elif med == OTHER_MEDICATION or row.medicationOrigin is None:
+                fail(med_id,"Specify the medication.")
+            elif row.medicationOrigin == "predefined" and med not in MEDICATIONS:
+                fail(med_id,"Select a valid predefined medication.")
             else:
-                name = normalize(medication)
-                if name in seen:
-                    fail(seen[name], "This medication is duplicated.")
-                    fail(med_id, "This medication is duplicated.")
-                else:
-                    seen[name] = med_id
-            if row.administrationRoute is None and required("treatment", "administrationRoute"):
-                fail(f"treatment-{row.id}-administrationRoute", "Select an administration route.")
-            start = check_date(f"treatment-{row.id}-startDate", row.startDate,
-                               required("treatment", "startDate"))
-            end = check_date(f"treatment-{row.id}-endDate", row.endDate,
-                             required("treatment", "endDate"))
-            if start is not None and end is not None and end < start:
-                fail(f"treatment-{row.id}-endDate", "End date cannot precede start date.")
+                normalized=normalize(med)
+                if normalized in seen_medications:
+                    fail(seen_medications[normalized],"This medication is duplicated.")
+                    fail(med_id,"This medication is duplicated.")
+                seen_medications[normalized]=med_id
+            if row.administrationRoute is None:
+                fail(f"treatment-{row.id}-administrationRoute","Select an administration route.")
+            start=check_date(f"treatment-{row.id}-startDate",row.startDate,future=True)
+            end=check_date(f"treatment-{row.id}-endDate",row.endDate,future=True)
+            if start and end and end < start:
+                fail(f"treatment-{row.id}-endDate","End date cannot precede start date.")
 
+    dat=data.treatment.dat
+    if dat.informationAvailable:
+        if dat.given is None:
+            fail("treatment-dat-given","Select Yes or No for DAT treatment given.")
+        elif dat.given == "yes":
+            if dat.sensitivityTestDone:
+                if dat.testResult is None:
+                    fail("treatment-dat-testResult","Select the test result.")
+                elif dat.testResult == "hypersensitive" and dat.preTreatmentGiven:
+                    if not dat.preTreatments:
+                        fail("treatment-dat-preTreatments","Select at least one pre-treatment.")
+                    if "other" in dat.preTreatments:
+                        req("treatment-dat-otherPreTreatment",dat.otherPreTreatment)
+            if dat.administrationDate.strip():
+                match=DAT_DATE.fullmatch(dat.administrationDate.strip())
+                if not match:
+                    fail("treatment-dat-administrationDate","Use DD/MM/YY.")
+                else:
+                    day,month,year=map(int,match.groups())
+                    try:
+                        dat_date=date(2000+year,month,day)
+                        if dat_date>today:
+                            fail("treatment-dat-administrationDate","Future dates are not allowed.")
+                    except ValueError:
+                        fail("treatment-dat-administrationDate","Enter a valid date (DD/MM/YY).")
+            check_number("treatment-dat-doseUnits",dat.doseUnits,mandatory=False,
+                         pattern=UNSIGNED_DECIMAL,minimum=Decimal("0"))
+            if dat.doseUnits.strip() and UNSIGNED_DECIMAL.fullmatch(dat.doseUnits.strip()):
+                try:
+                    if Decimal(dat.doseUnits.strip()) == 0:
+                        fail("treatment-dat-doseUnits", "Enter a positive number of units.")
+                except InvalidOperation:
+                    pass
+            if dat.sideEffectsOccurred:
+                if not dat.sideEffects:
+                    fail("treatment-dat-sideEffects","Select at least one side effect.")
+                if "other" in dat.sideEffects:
+                    req("treatment-dat-otherSideEffect",dat.otherSideEffect)
+            if len(set(dat.preTreatments)) != len(dat.preTreatments):
+                fail("treatment-dat-preTreatments","Remove duplicate selections.")
+            if len(set(dat.sideEffects)) != len(dat.sideEffects):
+                fail("treatment-dat-sideEffects","Remove duplicate selections.")
     if errors:
         raise SubmissionValidationError(errors)
-
-
-def validate_facility(
-    value: FacilityOption | None, field_id: str,
-    fail: Callable[[str, str], None]
-) -> None:
-    if value is None or not value.id.strip() or not value.name.strip():
-        fail(field_id, "Select a valid healthcare facility.")
-
-
-def validate_clinical_group(
-    value: ClinicalSelection, group: str, options: tuple[str, ...],
-    fail: Callable[[str, str], None]
-) -> None:
-    field_id = f"clinical-{group}"
-    predefined = {normalize(item) for item in options}
-    custom = [normalize(item) for item in value.customOptions]
-    selected = [normalize(item) for item in value.selected]
-    draft = normalize(value.otherDraft)
-    if not all(custom) or len(custom) != len(set(custom)) or any(item in predefined for item in custom):
-        fail(field_id, "Custom options must be unique.")
-        return
-    if not all(selected) or len(selected) != len(set(selected)):
-        fail(field_id, "Remove duplicate selections.")
-        return
-    allowed = predefined | set(custom)
-    if any(item not in allowed for item in selected):
-        fail(field_id, "Remove invalid selections.")
-        return
-    if value.otherSelected:
-        if draft:
-            fail(field_id, "This Other value already exists." if draft in allowed
-                 else "Add the entered Other value.")
-            return
-        if not any(item in selected for item in custom):
-            fail(field_id, "Specify and add the Other value.")
-            return
-    if required("clinical", group) and not selected:
-        label = "comorbid conditions" if group == "comorbidConditions" else group
-        fail(field_id, f"Select at least one {label} option.")
