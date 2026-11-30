@@ -73,9 +73,10 @@ import WarningAmberOutlinedIcon from "@mui/icons-material/WarningAmberOutlined";
 import HealthAndSafetyOutlinedIcon from "@mui/icons-material/HealthAndSafetyOutlined";
 import {
   createDiphtheriaInvestigation,
-  DiphtheriaApiError,
   updateDiphtheriaInvestigation,
+  DiphtheriaApiError,
 } from "./diphtheriaApi";
+import { toDiphtheriaCifPayload } from "./diphtheriaCifPayload";
 
 // ----------------------------------------------------------------------------
 // ORIGINAL SOURCE: src/components/diphtheria/constants/typography.constants.ts
@@ -187,13 +188,10 @@ function RequiredMark() {
 type YesNo = "yes" | "no" | null;
 type YesNoUnknown = "yes" | "no" | "unknown" | null;
 type TemperatureUnit = "C" | "F";
+type Ethnicity = "bengali" | "tribal-national" | "non-national";
 type AVPU = "alert" | "voice" | "pain" | "unresponsive";
 type VaccinationSource = "card" | "history";
 type AdministrationRoute = "oral" | "iv" | "im";
-
-type Ethnicity = "bengali" | "tribal-national" | "non-national";
-
-type PregnancyStatus = "pregnant" | "non-pregnant";
 
 interface Option<T extends string | number = string> {
   value: T;
@@ -207,11 +205,8 @@ interface FacilityOption {
 }
 
 interface CaseIdentification {
-  motherName: string;
   occupation: string | null;
   ethnicity: Ethnicity | null;
-  pregnancyStatus: PregnancyStatus | null;
-  examinationDate: string;
   schoolName: string;
 }
 
@@ -370,11 +365,8 @@ type RequiredFieldsShape = {
 
 const REQUIRED_FIELDS = {
   identification: {
-    motherName: true,
     occupation: true,
     ethnicity: true,
-    pregnancyStatus: true,
-    examinationDate: false, // Relocated to the common NDSS form; not displayed here.
     schoolName: true,
   },
   vitals: {
@@ -458,7 +450,7 @@ const SECTION_DEFINITIONS: ReadonlyArray<{
 }> = [
   {
     id: "identification",
-    title: "More Case Identification/ Demographic Details",
+    title: "More Case Information",
     number: null,
     phase: 3,
   },
@@ -469,36 +461,12 @@ const SECTION_DEFINITIONS: ReadonlyArray<{
   { id: "treatment", title: "Treatment Information", number: "05", phase: 8 },
 ];
 
-/** Temporary suggestions pending NDSS confirmation. */
-const OCCUPATION_SUGGESTIONS: readonly string[] = [
-  "Student",
-  "Homemaker",
-  "Farmer",
-  "Business",
-  "Service",
-  "Unemployed",
-];
-
-const ETHNICITY_OPTIONS: readonly Option<Ethnicity>[] = [
-  { value: "bengali", label: "Bengali" },
-  { value: "tribal-national", label: "Tribal & national" },
-  { value: "non-national", label: "Non-National" },
-];
-
-const PREGNANCY_STATUS_OPTIONS: readonly Option<PregnancyStatus>[] = [
-  { value: "pregnant", label: "Pregnant" },
-  { value: "non-pregnant", label: "Non-Pregnant" },
-];
-
 /** Existing section alias; edit required flags only in required.constants.ts. */
 const IDENTIFICATION_REQUIRED = REQUIRED_FIELDS.identification;
 
 const IDENTIFICATION_FIELD_IDS = {
-  motherName: "identification-motherName",
   occupation: "identification-occupation",
   ethnicity: "identification-ethnicity",
-  pregnancyStatus: "identification-pregnancyStatus",
-  examinationDate: "identification-examinationDate",
   schoolName: "identification-schoolName",
 } as const satisfies Record<keyof CaseIdentification, string>;
 
@@ -581,11 +549,8 @@ function createInitialDATInformation(): DATInformation {
 function createInitialDiphtheriaData(): DiphtheriaFormData {
   return {
     identification: {
-      motherName: "",
       occupation: null,
       ethnicity: null,
-      pregnancyStatus: null,
-      examinationDate: "",
       schoolName: "",
     },
     vitals: {
@@ -893,67 +858,8 @@ function evaluateForm(
 // ORIGINAL SOURCE: src/components/diphtheria/utils/demographics.utils.ts
 // ----------------------------------------------------------------------------
 
-function getPatientAge(dateOfBirth?: string | null): number | null {
-  if (!dateOfBirth) return null;
-
-  const value = dateOfBirth.trim();
-
-  // Accept DD-MM-YYYY or YYYY-MM-DD from NDSS.
-  const iso = /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : dmyToIso(value);
-
-  if (!iso) return null;
-
-  const [year, month, day] = iso.split("-").map(Number);
-
-  // Verify that an ISO date is a real calendar date.
-  if (
-    !year ||
-    !month ||
-    !day ||
-    dmyToIso(
-      `${String(day).padStart(2, "0")}-${String(month).padStart(2, "0")}-${year}`,
-    ) !== iso ||
-    iso > todayIsoLocal()
-  ) {
-    return null;
-  }
-
-  const now = new Date();
-
-  let age = now.getFullYear() - year;
-
-  if (
-    now.getMonth() + 1 < month ||
-    (now.getMonth() + 1 === month && now.getDate() < day)
-  ) {
-    age--;
-  }
-
-  return age;
-}
-
 function isSchoolOccupation(occupation: string | null): boolean {
   return /\b(teacher|student)\b/i.test(occupation?.trim() ?? "");
-}
-
-/**
- * The female-eligibility value is optional because
- * it belongs to the common NDSS form.
- *
- * When sex is supplied, pregnancy status is only
- * displayed for an eligible female patient.
- */
-function showAdultPregnancyFields(
-  dateOfBirth?: string | null,
-  sex?: string | null,
-): boolean {
-  const age = getPatientAge(dateOfBirth);
-
-  if (age === null || age < 18) return false;
-
-  const normalizedSex = sex?.trim().toLowerCase();
-
-  return !normalizedSex || normalizedSex === "female" || normalizedSex === "f";
 }
 
 // ----------------------------------------------------------------------------
@@ -1491,7 +1397,7 @@ function FormJsonPreview() {
 
   const json = useMemo(() => {
     try {
-      return JSON.stringify(data, null, 2) ?? "{}";
+      return JSON.stringify(toDiphtheriaCifPayload(data), null, 2) ?? "{}";
     } catch {
       return '{"error": "Form state could not be serialized."}';
     }
@@ -1548,7 +1454,7 @@ function FormJsonPreview() {
           </Typography>
 
           <Chip
-            label="Frontend only"
+            label="CIF payload"
             size="small"
             color="primary"
             variant="outlined"
@@ -1634,8 +1540,9 @@ function FormJsonPreview() {
             color: "#718096",
           }}
         >
-          Development preview only. Data is not submitted, uploaded, or saved to
-          a backend. Disable this preview in the production NDSS application.
+          Development preview of the Diphtheria-specific API payload. Form
+          submission is handled separately; disable this preview in the
+          production NDSS application.
         </Typography>
       </AccordionDetails>
     </Accordion>
@@ -1754,11 +1661,7 @@ function FormSubmit({ validationRules, onSubmit }: FormSubmitProps) {
 
     try {
       const message = onSubmit ? await onSubmit(submittedData) : undefined;
-
       setBackendSuccessMessage(typeof message === "string" ? message : null);
-
-      setValidatedSnapshot(submittedData);
-
       setValidatedSnapshot(submittedData);
     } catch (error) {
       setCallbackFailure({
@@ -3356,6 +3259,27 @@ function BackgroundInformationSection({
                       readOnly={readOnly}
                       required={BACKGROUND_REQUIRED.caregiversTreated}
                     />
+                    {background.caregiversTreated !== null && !readOnly && (
+                      <Button
+                        type="button"
+                        size="small"
+                        variant="text"
+                        onClick={() =>
+                          update({
+                            section: "background",
+                            patch: { caregiversTreated: null },
+                          })
+                        }
+                        sx={{
+                          textTransform: "none",
+                          fontSize: "0.75rem",
+                          px: 0.5,
+                          mt: 0.5,
+                        }}
+                      >
+                        Clear selection
+                      </Button>
+                    )}
                   </BackgroundInformationSection_Question>
                 </Box>
               </Box>
@@ -3523,11 +3447,6 @@ function BackgroundInformationSection({
 // ORIGINAL SOURCE: src/components/diphtheria/sections/CaseIdentificationSection.tsx
 // ----------------------------------------------------------------------------
 
-interface CaseIdentificationSection_Props {
-  dateOfBirth?: string | null;
-  sex?: string | null;
-}
-
 const CaseIdentificationSection_fieldSx = {
   minWidth: 0,
   width: "100%",
@@ -3541,54 +3460,30 @@ const CaseIdentificationSection_fieldSx = {
   },
 } as const;
 
-const occupations = [
-  ...new Set([...OCCUPATION_SUGGESTIONS, "Teacher", "Student"]),
+/** Quick choices; users may also type any other occupation. */
+const OCCUPATION_SUGGESTIONS: readonly string[] = [
+  "Student",
+  "Teacher",
+  "Homemaker",
+  "Farmer",
+  "Business",
+  "Service",
+  "Unemployed",
 ];
 
-function CaseIdentificationSection({
-  dateOfBirth,
-  sex,
-}: CaseIdentificationSection_Props) {
+/** Exactly three permitted NDSS Diphtheria ethnicity choices. */
+const ETHNICITY_OPTIONS: readonly Option<Ethnicity>[] = [
+  { value: "bengali", label: "Bengali" },
+  { value: "tribal-national", label: "Tribal & national" },
+  { value: "non-national", label: "Non-National" },
+];
+
+function CaseIdentificationSection() {
   const { data, update, fieldError, markTouched, readOnly } =
     useDiphtheriaForm();
 
   const identification = data.identification;
-
   const showSchool = isSchoolOccupation(identification.occupation);
-
-  const showAdultFields = showAdultPregnancyFields(dateOfBirth, sex);
-
-  // Clear fields that stop being applicable when
-  // the common-form demographic information changes.
-  // Do not erase prefilled values while DOB is unavailable.
-  useEffect(() => {
-    if (
-      dateOfBirth &&
-      !showAdultFields &&
-      (identification.pregnancyStatus || identification.motherName)
-    ) {
-      update({
-        section: "identification",
-        patch: {
-          pregnancyStatus: null,
-          motherName: "",
-        },
-      });
-    }
-  }, [
-    dateOfBirth,
-    showAdultFields,
-    identification.pregnancyStatus,
-    identification.motherName,
-    update,
-  ]);
-
-  const updateText = (key: "motherName" | "schoolName", value: string) => {
-    update({
-      section: "identification",
-      patch: { [key]: value },
-    });
-  };
 
   return (
     <Box
@@ -3606,7 +3501,7 @@ function CaseIdentificationSection({
         minWidth: 0,
       }}
     >
-      {/* OCCUPATION */}
+      {/* OCCUPATION — suggestions plus unrestricted free-text entry. */}
       <Box sx={CaseIdentificationSection_fieldSx}>
         <FieldLabel
           id={IDENTIFICATION_FIELD_IDS.occupation}
@@ -3614,13 +3509,12 @@ function CaseIdentificationSection({
         >
           Occupation
         </FieldLabel>
-
         <Autocomplete<string, false, false, true>
           freeSolo
           size="small"
           fullWidth
           readOnly={readOnly}
-          options={occupations}
+          options={OCCUPATION_SUGGESTIONS}
           value={identification.occupation ?? ""}
           onInputChange={(_, input, reason) => {
             if (reason === "input" || reason === "clear") {
@@ -3635,7 +3529,6 @@ function CaseIdentificationSection({
           }}
           onChange={(_, option) => {
             const occupation = typeof option === "string" ? option : null;
-
             update({
               section: "identification",
               patch: {
@@ -3662,14 +3555,13 @@ function CaseIdentificationSection({
             />
           )}
         />
-
         <FieldError
           id={IDENTIFICATION_FIELD_IDS.occupation}
           message={fieldError(IDENTIFICATION_FIELD_IDS.occupation)}
         />
       </Box>
 
-      {/* CONDITIONAL SCHOOL NAME */}
+      {/* SCHOOL / MADRASHA NAME — shown only for Teacher or Student. */}
       {showSchool && (
         <Box sx={CaseIdentificationSection_fieldSx}>
           <FieldLabel
@@ -3678,11 +3570,15 @@ function CaseIdentificationSection({
           >
             School/Madrasha Name
           </FieldLabel>
-
           <TextField
             id={IDENTIFICATION_FIELD_IDS.schoolName}
             value={identification.schoolName}
-            onChange={(event) => updateText("schoolName", event.target.value)}
+            onChange={(event) =>
+              update({
+                section: "identification",
+                patch: { schoolName: event.target.value },
+              })
+            }
             onBlur={() => markTouched(IDENTIFICATION_FIELD_IDS.schoolName)}
             placeholder="Enter school/madrasha name"
             size="small"
@@ -3696,7 +3592,6 @@ function CaseIdentificationSection({
             }}
             sx={CaseIdentificationSection_fieldSx}
           />
-
           <FieldError
             id={IDENTIFICATION_FIELD_IDS.schoolName}
             message={fieldError(IDENTIFICATION_FIELD_IDS.schoolName)}
@@ -3704,18 +3599,15 @@ function CaseIdentificationSection({
         </Box>
       )}
 
-      {/* ETHNICITY */}
+      {/* ETHNICITY — closed dropdown with exactly three choices. */}
       <Box sx={CaseIdentificationSection_fieldSx}>
-        <SelectField
+        <SelectField<Ethnicity>
           id={IDENTIFICATION_FIELD_IDS.ethnicity}
           label="Ethnicity"
           value={identification.ethnicity}
           options={ETHNICITY_OPTIONS}
           onChange={(ethnicity) =>
-            update({
-              section: "identification",
-              patch: { ethnicity },
-            })
+            update({ section: "identification", patch: { ethnicity } })
           }
           onBlur={() => markTouched(IDENTIFICATION_FIELD_IDS.ethnicity)}
           error={fieldError(IDENTIFICATION_FIELD_IDS.ethnicity)}
@@ -3723,32 +3615,6 @@ function CaseIdentificationSection({
           readOnly={readOnly}
         />
       </Box>
-
-      {/* COMMON-FORM DOB DEPENDENT FIELDS */}
-      {showAdultFields && (
-        <>
-          <Box sx={CaseIdentificationSection_fieldSx}>
-            <SelectField
-              id={IDENTIFICATION_FIELD_IDS.pregnancyStatus}
-              label="Pregnancy Status (Female ≥18 years)"
-              value={identification.pregnancyStatus}
-              options={PREGNANCY_STATUS_OPTIONS}
-              onChange={(pregnancyStatus) =>
-                update({
-                  section: "identification",
-                  patch: { pregnancyStatus },
-                })
-              }
-              onBlur={() =>
-                markTouched(IDENTIFICATION_FIELD_IDS.pregnancyStatus)
-              }
-              error={fieldError(IDENTIFICATION_FIELD_IDS.pregnancyStatus)}
-              required={IDENTIFICATION_REQUIRED.pregnancyStatus}
-              readOnly={readOnly}
-            />
-          </Box>
-        </>
-      )}
     </Box>
   );
 }
@@ -4700,7 +4566,6 @@ function MedicationRow({ row, index, rows, showRemove }: MedicationRowProps) {
             onBlur={() => markTouched(startId)}
             error={fieldError(startId)}
             readOnly={readOnly}
-            noFuture
           />
         </Box>
       </TableCell>
@@ -6769,31 +6634,27 @@ const CLINICAL_VALIDATION_RULES: readonly ValidationRule[] = [
 // ORIGINAL SOURCE: src/components/diphtheria/validation/identification.validation.ts
 // ----------------------------------------------------------------------------
 
-interface CommonDemographics {
-  dateOfBirth?: string | null;
-  sex?: string | null;
-}
-
-function createIdentificationValidationRules({
-  dateOfBirth,
-  sex,
-}: CommonDemographics = {}): readonly ValidationRule[] {
-  const adultFieldsApplicable = showAdultPregnancyFields(dateOfBirth, sex);
-
+function createIdentificationValidationRules(): readonly ValidationRule[] {
   return [
     {
       id: IDENTIFICATION_FIELD_IDS.occupation,
       validate: ({ identification }) =>
         identification.occupation?.trim() || !IDENTIFICATION_REQUIRED.occupation
           ? null
-          : "Select or enter an occupation.",
+          : "Enter an occupation.",
     },
     {
       id: IDENTIFICATION_FIELD_IDS.ethnicity,
-      validate: ({ identification }) =>
-        identification.ethnicity || !IDENTIFICATION_REQUIRED.ethnicity
+      validate: ({ identification }) => {
+        if (!identification.ethnicity) {
+          return IDENTIFICATION_REQUIRED.ethnicity ? "Select ethnicity." : null;
+        }
+        return ETHNICITY_OPTIONS.some(
+          (option) => option.value === identification.ethnicity,
+        )
           ? null
-          : "Select ethnicity.",
+          : "Select Bengali, Tribal & national, or Non-National.";
+      },
     },
     {
       id: IDENTIFICATION_FIELD_IDS.schoolName,
@@ -6802,24 +6663,7 @@ function createIdentificationValidationRules({
       validate: ({ identification }) =>
         identification.schoolName.trim() || !IDENTIFICATION_REQUIRED.schoolName
           ? null
-          : "School name is required for Teacher or Student.",
-    },
-    {
-      id: IDENTIFICATION_FIELD_IDS.pregnancyStatus,
-      when: () => adultFieldsApplicable,
-      validate: ({ identification }) =>
-        identification.pregnancyStatus ||
-        !IDENTIFICATION_REQUIRED.pregnancyStatus
-          ? null
-          : "Select pregnancy status.",
-    },
-    {
-      id: IDENTIFICATION_FIELD_IDS.motherName,
-      when: () => adultFieldsApplicable,
-      validate: ({ identification }) =>
-        identification.motherName.trim() || !IDENTIFICATION_REQUIRED.motherName
-          ? null
-          : "Mother's name is required.",
+          : "School/Madrasha name is required for Teacher or Student.",
     },
   ];
 }
@@ -7167,7 +7011,8 @@ interface DiphtheriaInvestigationFormProps extends Omit<
   renderTravelHistory?: TravelHistoryRenderer;
   validateTravelHistory?: TravelHistoryValidator;
 
-  // Values supplied by the shared NDSS registration form.
+  // Optional common-NDSS props retained for embedding compatibility;
+  // this disease-specific form no longer uses them to show Pregnancy Status.
   dateOfBirth?: string | null;
   sex?: string | null;
 
@@ -7248,18 +7093,11 @@ function DiphtheriaInvestigationForm({
   renderTravelHistory,
   validateTravelHistory,
 
-  dateOfBirth,
-  sex,
-
   showJsonPreview = false,
 }: DiphtheriaInvestigationFormProps): ReactNode {
   const identificationRules = useMemo(
-    () =>
-      createIdentificationValidationRules({
-        dateOfBirth,
-        sex,
-      }),
-    [dateOfBirth, sex],
+    () => createIdentificationValidationRules(),
+    [],
   );
 
   const travelRule = useMemo(
@@ -7330,10 +7168,7 @@ function DiphtheriaInvestigationForm({
               }
             >
               {id === "identification" ? (
-                <CaseIdentificationSection
-                  dateOfBirth={dateOfBirth}
-                  sex={sex}
-                />
+                <CaseIdentificationSection />
               ) : id === "vitals" ? (
                 <VitalsSection />
               ) : id === "background" ? (
@@ -7397,15 +7232,11 @@ const MOCK_FACILITIES: readonly FacilityOption[] = [
 // ----------------------------------------------------------------------------
 
 export default function DiphtheriaDemoPageBackend() {
-  const savedInvestigation = useRef<{
-    id: string;
-    etag: string;
-  } | null>(null);
+  const savedInvestigation = useRef<{ id: string; etag: string } | null>(null);
 
   const submitToBackend = useCallback(
     async (data: DiphtheriaFormData): Promise<string> => {
       const previous = savedInvestigation.current;
-
       const result = previous
         ? await updateDiphtheriaInvestigation(previous.id, data, previous.etag)
         : await createDiphtheriaInvestigation(data);
@@ -7415,23 +7246,11 @@ export default function DiphtheriaDemoPageBackend() {
         etag: result.etag,
       };
 
-      const action = previous ? "Updated" : "Created";
-
       return (
-        `${action} successfully. ` +
+        `${previous ? "Updated" : "Created"} successfully. ` +
         `Diphtheria investigation saved to local PostgreSQL. ` +
-        `Investigation UUID: ${result.investigation.id}. ` +
-        `Created: ${new Date(result.investigation.createdAt).toLocaleString()}. ` +
-        `Last updated: ${new Date(result.investigation.updatedAt).toLocaleString()}.`
+        `Investigation UUID: ${result.investigation.id}.`
       );
-
-      // Development diagnostics only; never log patient data.
-      if (import.meta.env.DEV) {
-        console.info(
-          "Saved Diphtheria investigation ID:",
-          result.investigation.id,
-        );
-      }
     },
     [],
   );

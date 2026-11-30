@@ -9,6 +9,10 @@
  * never obtain or store a refresh token here.
  */
 import type { DiphtheriaFormData } from "../pages/DiphtheriaDemoPageBackend";
+import {
+  toDiphtheriaCifPayload,
+  type DiphtheriaCifPayload,
+} from "./diphtheriaCifPayload";
 
 const API_ROOT = (
   import.meta.env.VITE_DIPH_API_BASE_URL || "http://127.0.0.1:8000"
@@ -21,7 +25,7 @@ export interface DiphtheriaInvestigation {
   id: string;
   createdAt: string;
   updatedAt: string;
-  form: DiphtheriaFormData;
+  form: DiphtheriaCifPayload;
 }
 
 export interface DiphtheriaApiResult {
@@ -102,7 +106,10 @@ async function requestInvestigation(
     response = await fetch(`${API_ROOT}${path}`, {
       method,
       headers: apiHeaders(options, form !== undefined, ifMatch),
-      body: form === undefined ? undefined : JSON.stringify(form),
+      body:
+        form === undefined
+          ? undefined
+          : JSON.stringify(toDiphtheriaCifPayload(form)),
     });
   } catch {
     throw new DiphtheriaApiError(

@@ -10,19 +10,22 @@ class FacilityOption(WireModel):
     id: str
     name: str
 
+# Stable wire values. Existing GET records can still return historical
+# free-text ethnicity values, but new submissions are restricted to this set.
+EthnicityValue = Literal["bengali", "tribal-national", "non-national"]
+
 class CaseIdentification(WireModel):
-    motherName: str
     occupation: str | None
-    ethnicity: str | None          # Free text; no longer an enum.
-    pregnancyStatus: Literal["pregnant", "non-pregnant"] | None
-    examinationDate: str           # Legacy shared-NDSS field, not required locally.
+    ethnicity: str | None
     schoolName: str
+
+class CaseIdentificationSubmission(CaseIdentification):
+    ethnicity: EthnicityValue | None
 
 class Vitals(WireModel):
     heartRate: str
     respiratoryRate: str
     temperature: str
-    temperatureUnit: Literal["C", "F"]
     temperatureNotMeasured: bool
     bloodPressure: str             # "systolic/diastolic" string
     bloodPressureNotMeasured: bool
@@ -48,7 +51,6 @@ class DiphtheriaContact(WireModel):
 
 class BackgroundInformation(WireModel):
     contactKnownCase: Literal["yes", "no", "unknown"] | None
-    contactDetails: str           # Retired UI field, retained for exact JSON compatibility.
     contacts: list[DiphtheriaContact]
     householdSize: str
     caregiversTreated: str | None
@@ -58,12 +60,6 @@ class BackgroundInformation(WireModel):
     healthcareVisitDate: str
     healthcareFacility: FacilityOption | None
     travelHistory: JsonValue | None  # External NDSS module; optional in local demo.
-
-class VaccinationHistory(WireModel):
-    available: bool
-    source: Literal["card", "history"] | None
-    doses: int | None
-    lastVaccinationDate: str
 
 class ClinicalSelection(WireModel):
     selected: list[str]
@@ -136,15 +132,16 @@ class DiphtheriaFormData(WireModel):
     identification: CaseIdentification
     vitals: Vitals
     background: BackgroundInformation
-    vaccination: VaccinationHistory
     clinical: ClinicalDetails
     treatment: TreatmentInformation
 
 class DiphtheriaDraftRequest(DiphtheriaFormData):
     """For future drafts; no draft endpoints are currently exposed."""
+    identification: CaseIdentificationSubmission
 
 class DiphtheriaSubmitRequest(DiphtheriaFormData):
     """Final submission: use validate_submission before DB writes."""
+    identification: CaseIdentificationSubmission
 
 class DiphtheriaFormResponse(DiphtheriaFormData):
     """Complete lossless JSON round-trip for React."""

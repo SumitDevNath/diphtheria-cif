@@ -209,3 +209,10 @@ git push origin main
 ```
 
 Your `.env`, `.env.local` and `.env.test` **must not be committed**.
+
+
+## 2026-11-29 current-fields-only contract (revision 20261129_05)
+
+The local-only cleanup removes obsolete/shared form keys from Pydantic input/output and ORM mapping.
+Migration 20261129_05 permanently drops eight obsolete columns; **back up with pg_dump before running `alembic upgrade head`**.
+See `README_FIRST.md` at the archive root for the exact field list and frontend mapper setup.

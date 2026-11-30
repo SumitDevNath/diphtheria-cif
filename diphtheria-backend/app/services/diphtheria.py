@@ -33,18 +33,14 @@ from app.validation.diphtheria import (
 
 SECTION_FIELDS: dict[str, tuple[str, ...]] = {
     "identification": (
-        "motherName",
         "occupation",
         "ethnicity",
-        "pregnancyStatus",
-        "examinationDate",
         "schoolName",
     ),
     "vitals": (
         "heartRate",
         "respiratoryRate",
         "temperature",
-        "temperatureUnit",
         "bloodPressure",
         "oxygenSaturation",
         "avpu",
@@ -54,19 +50,12 @@ SECTION_FIELDS: dict[str, tuple[str, ...]] = {
     ),
     "background": (
         "contactKnownCase",
-        "contactDetails",
         "householdSize",
         "caregiversTreated",
         "similarIllnessInFamily",
         "similarIllnessDetails",
         "healthcareVisit",
         "healthcareVisitDate",
-    ),
-    "vaccination": (
-        "available",
-        "source",
-        "doses",
-        "lastVaccinationDate",
     ),
     "clinical": (
         "onsetDate",
@@ -81,9 +70,7 @@ SECTION_FIELDS: dict[str, tuple[str, ...]] = {
 }
 
 DATE_FIELDS = frozenset({
-    "identification-examinationDate",
     "background-healthcareVisitDate",
-    "vaccination-lastVaccinationDate",
     "clinical-onsetDate",
     "clinical-visitDate",
     "clinical-admissionDate",
@@ -127,15 +114,6 @@ def database_values(
     form: DiphtheriaSubmitRequest,
 ) -> dict[str, Any]:
     """Convert the existing React JSON to ORM fields."""
-
-    if (
-        form.vaccination.doses is not None
-        and form.vaccination.doses > 2_147_483_647
-    ):
-        raise SubmissionValidationError({
-            "vaccination-doses":
-            "Dose count exceeds supported storage range."
-        })
 
     values: dict[str, Any] = {}
 

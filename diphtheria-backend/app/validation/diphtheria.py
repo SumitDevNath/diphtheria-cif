@@ -8,12 +8,13 @@ from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal, InvalidOperation
 import re
-from typing import Callable
+from typing import Callable, get_args
 from uuid import UUID
 
 from pydantic import JsonValue, ValidationError
-from app.schemas.diphtheria import DiphtheriaFormData, ClinicalSelection, FacilityOption
+from app.schemas.diphtheria import DiphtheriaFormData, ClinicalSelection, FacilityOption, EthnicityValue
 from app.utils.dates import local_today, parse_dmy
+from app.validation.conditional import check_conditional_values
 
 TravelValidator = Callable[[JsonValue | None], str | None]
 INTEGER = re.compile(r"\d+", re.ASCII)
@@ -23,6 +24,7 @@ BP = re.compile(r"(\d+)\s*/\s*(\d+)", re.ASCII)
 SCHOOL = re.compile(r"\b(teacher|student)\b", re.IGNORECASE)
 DAT_DATE = re.compile(r"(\d{2})/(\d{2})/(\d{2})", re.ASCII)
 CAREGIVER_OPTIONS = frozenset({"0", "1", "2", "3", "3+"})
+ETHNICITY_VALUES = frozenset(get_args(EthnicityValue))
 MEDICATIONS = frozenset({"Penicillin", "Erythromycin", "Azithromycin", "Steroids"})
 OTHER_MEDICATION = "Other — specify"
 CLINICAL_OPTIONS: dict[str, tuple[str, ...]] = {
@@ -134,12 +136,12 @@ def validate_submission(data: DiphtheriaFormData, *,
 
     identification=data.identification
     req("identification-occupation",identification.occupation,"Enter an occupation.")
-    req("identification-ethnicity",identification.ethnicity,"Enter ethnicity.")
+    req("identification-ethnicity",identification.ethnicity,"Select ethnicity.")
+    if identification.ethnicity and identification.ethnicity not in ETHNICITY_VALUES:
+        fail("identification-ethnicity","Select Bengali, Tribal & national, or Non-National.")
     if identification.occupation and SCHOOL.search(identification.occupation):
         req("identification-schoolName",identification.schoolName,"School/Madrasha name is required.")
-    # Mother Name, Pregnancy and Examination Date have been relocated/are not rendered
-    # in the current local demo. If supplied by NDSS, validate entered dates only.
-    check_date("identification-examinationDate", identification.examinationDate)
+    # Pregnancy Status, Mother Name, and Examination Date belong to common NDSS demographics.
 
     vitals=data.vitals
     check_number("vitals-heartRate",vitals.heartRate)
@@ -270,5 +272,8 @@ def validate_submission(data: DiphtheriaFormData, *,
                 fail("treatment-dat-preTreatments","Remove duplicate selections.")
             if len(set(dat.sideEffects)) != len(dat.sideEffects):
                 fail("treatment-dat-sideEffects","Remove duplicate selections.")
+    # Consistency of hidden values is independent of required-field rules:
+    # a hidden field must never silently persist contradictory information.
+    check_conditional_values(data, fail)
     if errors:
         raise SubmissionValidationError(errors)

@@ -25,12 +25,26 @@ def test_full_frontend_default_wire_schema():
 def test_valid_final_local_submission_without_shared_ndss_modules():
     assert check(complete_form()).treatment.dat.informationAvailable is True
 
-def test_does_not_require_old_hidden_demographics_or_vaccination():
-    assert check(complete_form()).vaccination.available is False
+def test_clean_contract_does_not_have_legacy_or_shared_module_keys():
+    form = check(complete_form()).model_dump()
+    assert set(form) == {"identification", "vitals", "background", "clinical", "treatment"}
+    assert "motherName" not in form["identification"]
+    assert "examinationDate" not in form["identification"]
+    assert "temperatureUnit" not in form["vitals"]
+    assert "contactDetails" not in form["background"]
 
-def test_ethnicity_is_free_text():
-    data=complete_form();data['identification']['ethnicity']='Ethnicity outside old dropdown'
-    assert check(data).identification.ethnicity=='Ethnicity outside old dropdown'
+@pytest.mark.parametrize("ethnicity", ["bengali", "tribal-national", "non-national"])
+def test_ethnicity_accepts_exact_three_values(ethnicity):
+    data = complete_form()
+    data["identification"]["ethnicity"] = ethnicity
+    assert check(data).identification.ethnicity == ethnicity
+
+@pytest.mark.parametrize("ethnicity", ["other", "Bengali", "custom", "tribal national"])
+def test_ethnicity_rejects_other_values(ethnicity):
+    data = complete_form()
+    data["identification"]["ethnicity"] = ethnicity
+    with pytest.raises(ValidationError):
+        DiphtheriaSubmitRequest.model_validate(data)
 
 def test_school_required_only_for_teacher_or_student():
     d=complete_form();d['identification']['occupation']='Teacher'

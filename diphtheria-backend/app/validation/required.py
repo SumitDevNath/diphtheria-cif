@@ -1,16 +1,13 @@
 """Mandatory flags from revised frontend, applied only to visible fields."""
 REQUIRED_FIELDS = {
-    "identification": {"motherName": False, "occupation": True, "ethnicity": True,
-                       "pregnancyStatus": False, "examinationDate": False,
+    "identification": {"occupation": True, "ethnicity": True,
                        "schoolName": True},
     "vitals": {"heartRate": True, "respiratoryRate": True, "temperature": True,
                "bloodPressure": True, "oxygenSaturation": True, "avpu": True},
     "background": {"contactKnownCase": True, "contacts": False,
-                   "contactDetails": False, "householdSize": True,
+                   "householdSize": True,
                    "caregiversTreated": False, "similarIllnessDetails": True,
                    "healthcareVisitDate": True, "healthcareFacility": True},
-    "vaccination": {"available": False, "source": False, "doses": False,
-                    "lastVaccinationDate": False},  # External shared NDSS module
     "clinical": {"onsetDate": True, "symptoms": True, "signs": True,
                  "complications": True, "comorbidConditions": True,
                  "hospitalVisitAvailable": False, "hospital": True, "visitDate": True,

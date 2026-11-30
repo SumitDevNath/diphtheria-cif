@@ -66,16 +66,6 @@ class DiphtheriaInvestigation(Base):
             name="ck_diph_facility_owner",
         ),
         CheckConstraint(
-            "identification_pregnancy_status IS NULL OR "
-            "identification_pregnancy_status IN "
-            "('pregnant', 'non-pregnant')",
-            name="ck_diph_pregnancy_status",
-        ),
-        CheckConstraint(
-            "vitals_temperature_unit IN ('C', 'F')",
-            name="ck_diph_temperature_unit",
-        ),
-        CheckConstraint(
             "jsonb_typeof(vitals_avpu) = 'array'",
             name="ck_diph_vitals_avpu_array",
         ),
@@ -100,15 +90,6 @@ class DiphtheriaInvestigation(Base):
             "(background_healthcare_facility_id IS NULL) = "
             "(background_healthcare_facility_name IS NULL)",
             name="ck_diph_background_facility_pair",
-        ),
-        CheckConstraint(
-            "vaccination_source IS NULL OR "
-            "vaccination_source IN ('card', 'history')",
-            name="ck_diph_vaccination_source",
-        ),
-        CheckConstraint(
-            "vaccination_doses IS NULL OR vaccination_doses >= 0",
-            name="ck_diph_vaccination_doses",
         ),
         CheckConstraint(
             "jsonb_typeof(clinical_selections) = 'object'",
@@ -151,15 +132,8 @@ class DiphtheriaInvestigation(Base):
     )
 
     # Case identification
-    identification_mother_name: Mapped[str] = mapped_column(
-        Text, nullable=False, default=""
-    )
     identification_occupation: Mapped[str | None] = mapped_column(Text)
     identification_ethnicity: Mapped[str | None] = mapped_column(Text)
-    identification_pregnancy_status: Mapped[str | None] = mapped_column(
-        String(16)
-    )
-    identification_examination_date: Mapped[date | None] = mapped_column(Date)
     identification_school_name: Mapped[str] = mapped_column(
         Text, nullable=False, default=""
     )
@@ -173,12 +147,6 @@ class DiphtheriaInvestigation(Base):
     )
     vitals_temperature: Mapped[str] = mapped_column(
         Text, nullable=False, default=""
-    )
-    vitals_temperature_unit: Mapped[str] = mapped_column(
-        String(1),
-        nullable=False,
-        default="F",
-        server_default=text("'F'"),
     )
     vitals_blood_pressure: Mapped[str] = mapped_column(
         Text, nullable=False, default=""
@@ -202,9 +170,6 @@ class DiphtheriaInvestigation(Base):
     # Background
     background_contact_known_case: Mapped[str | None] = mapped_column(
         String(8)
-    )
-    background_contact_details: Mapped[str] = mapped_column(
-        Text, nullable=False, default=""
     )
     background_household_size: Mapped[str] = mapped_column(
         Text, nullable=False, default=""
@@ -238,19 +203,6 @@ class DiphtheriaInvestigation(Base):
         passive_deletes=True,
         lazy="selectin",
         order_by="DiphtheriaContactRow.position",
-    )
-
-    # Vaccination
-    vaccination_available: Mapped[bool] = mapped_column(
-        Boolean,
-        nullable=False,
-        default=False,
-        server_default=text("false"),
-    )
-    vaccination_source: Mapped[str | None] = mapped_column(String(16))
-    vaccination_doses: Mapped[int | None] = mapped_column(Integer)
-    vaccination_last_vaccination_date: Mapped[date | None] = mapped_column(
-        Date
     )
 
     # Clinical

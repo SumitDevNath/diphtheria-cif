@@ -5,20 +5,19 @@ from uuid import uuid4
 def new_form():
     blank={"selected":[],"customOptions":[],"otherSelected":False,"otherDraft":""}
     return {
-        "identification":{"motherName":"","occupation":None,"ethnicity":None,
-                          "pregnancyStatus":None,"examinationDate":"","schoolName":""},
+        "identification":{"occupation":None,"ethnicity":None,
+                          "schoolName":""},
         "vitals":{"heartRate":"","respiratoryRate":"","temperature":"",
-                  "temperatureUnit":"F","temperatureNotMeasured":False,
+                  "temperatureNotMeasured":False,
                   "bloodPressure":"","bloodPressureNotMeasured":False,
                   "oxygenSaturation":"","oxygenSaturationNotMeasured":False,
                   "avpu":[]},
-        "background":{"contactKnownCase":None,"contactDetails":"",
+        "background":{"contactKnownCase":None,
                       "contacts":[{"id":str(uuid4()),"name":"","age":"","address":"","contactNumber":""}],
                       "householdSize":"","caregiversTreated":None,
                       "similarIllnessInFamily":"no","similarIllnessDetails":"",
                       "healthcareVisit":"no","healthcareVisitDate":"",
                       "healthcareFacility":None,"travelHistory":None},
-        "vaccination":{"available":False,"source":None,"doses":None,"lastVaccinationDate":""},
         "clinical":{"onsetDate":"","symptoms":deepcopy(blank),"signs":deepcopy(blank),
                     "complications":deepcopy(blank),"comorbidConditions":deepcopy(blank),
                     "hospitalVisitAvailable":False,"hospital":None,"visitDate":"",
@@ -37,7 +36,7 @@ def new_form():
 
 def complete_form():
     v=new_form()
-    v["identification"].update({"occupation":"Healthcare worker", "ethnicity":"Free text ethnicity"})
+    v["identification"].update({"occupation":"Healthcare worker", "ethnicity":"bengali"})
     v["vitals"].update({"heartRate":"80", "respiratoryRate":"20",
                         "temperature":"98.6", "bloodPressure":"120/80",
                         "oxygenSaturation":"98.5", "avpu":["alert","voice"]})
