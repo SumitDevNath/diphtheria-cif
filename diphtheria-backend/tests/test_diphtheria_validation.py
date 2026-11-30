@@ -133,7 +133,7 @@ def test_dat_date_format_and_positive_dose():
     keys=invalid(d)
     assert 'treatment-dat-administrationDate' in keys
     assert 'treatment-dat-doseUnits' in keys
-    dat.update({'administrationDate':'26/11/26','doseUnits':'0.5'})
+    dat.update({'administrationDate':'26/11/26','doseUnits':'1500'})
     check(d)
 
 def test_clinical_custom_option_exact_shape():
@@ -148,3 +148,37 @@ def test_invalid_dmy_onset_rejected():
 def test_strict_schema_rejects_unknown_fields():
     d=complete_form();d['unknown']='field'
     with pytest.raises(ValidationError):DiphtheriaSubmitRequest.model_validate(d)
+
+
+def test_dat_dose_is_ascii_positive_whole_number_only():
+    d = complete_form()
+    d['treatment']['dat']['given'] = 'yes'
+    for invalid_value in ('abc', '-25', '+25', '25.5', '1e4', '25 units', '১২৩'):
+        d['treatment']['dat']['doseUnits'] = invalid_value
+        assert 'treatment-dat-doseUnits' in invalid(d), invalid_value
+    d['treatment']['dat']['doseUnits'] = '10000'
+    check(d)
+
+
+def test_contact_age_accepts_ascii_digits_only():
+    d = complete_form()
+    d['background'].update({'contactKnownCase': 'yes', 'householdSize': '1'})
+    contact = d['background']['contacts'][0]
+    for invalid_value in ('2.5', '+2', '-2', '2e1', '2 years', '১২'):
+        contact['age'] = invalid_value
+        assert any(k.endswith('-age') for k in invalid(d)), invalid_value
+    contact['age'] = '20'
+    check(d)
+
+
+def test_dates_reject_nondigits_except_required_format_separators():
+    d = complete_form()
+    d['clinical']['onsetDate'] = '17abc11-2026'
+    assert 'clinical-onsetDate' in invalid(d)
+    d['clinical']['onsetDate'] = '17-11-2026'
+    check(d)
+    d['treatment']['dat']['given'] = 'yes'
+    d['treatment']['dat']['administrationDate'] = '17/11/2A'
+    assert 'treatment-dat-administrationDate' in invalid(d)
+    d['treatment']['dat']['administrationDate'] = '17/11/26'
+    check(d)

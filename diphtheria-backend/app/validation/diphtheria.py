@@ -256,8 +256,8 @@ def validate_submission(data: DiphtheriaFormData, *,
                     except ValueError:
                         fail("treatment-dat-administrationDate","Enter a valid date (DD/MM/YY).")
             check_number("treatment-dat-doseUnits",dat.doseUnits,mandatory=False,
-                         pattern=UNSIGNED_DECIMAL,minimum=Decimal("0"))
-            if dat.doseUnits.strip() and UNSIGNED_DECIMAL.fullmatch(dat.doseUnits.strip()):
+                         pattern=INTEGER,minimum=Decimal("0"))
+            if dat.doseUnits.strip() and INTEGER.fullmatch(dat.doseUnits.strip()):
                 try:
                     if Decimal(dat.doseUnits.strip()) == 0:
                         fail("treatment-dat-doseUnits", "Enter a positive number of units.")

@@ -689,6 +689,29 @@ function focusFirstInvalidField(errors: Record<string, string>): void {
 // ORIGINAL SOURCE: src/components/diphtheria/utils/date.utils.ts
 // ----------------------------------------------------------------------------
 
+/**
+ * Keep only ASCII digits in numeric-only text inputs, including pasted text.
+ * A text input is intentional: HTML number inputs accept +, -, e and decimal points.
+ */
+const digitsOnly = (value: string): string => value.replace(/[^0-9]/g, "");
+
+/**
+ * The user types numbers only; date separators are inserted by the field.
+ * Other punctuation/letters are never stored in React state.
+ * DD-MM-YYYY uses eight digits; DAT DD/MM/YY uses six digits.
+ */
+function formatDigitOnlyDateInput(
+  value: string,
+  format: "DD-MM-YYYY" | "DD/MM/YY",
+): string {
+  const digits = digitsOnly(value).slice(0, format === "DD/MM/YY" ? 6 : 8);
+  const separator = format === "DD/MM/YY" ? "/" : "-";
+  if (digits.length <= 2) return digits;
+  if (digits.length <= 4)
+    return `${digits.slice(0, 2)}${separator}${digits.slice(2)}`;
+  return `${digits.slice(0, 2)}${separator}${digits.slice(2, 4)}${separator}${digits.slice(4)}`;
+}
+
 const DMY_PATTERN = /^(\d{2})-(\d{2})-(\d{4})$/;
 const ISO_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
 
@@ -2112,7 +2135,11 @@ function DateField({
         <TextField
           id={id}
           value={value}
-          onChange={(event) => onChange(event.target.value)}
+          onChange={(event) =>
+            onChange(
+              formatDigitOnlyDateInput(event.target.value, displayFormat),
+            )
+          }
           onBlur={onBlur}
           error={Boolean(message)}
           placeholder={displayFormat}
@@ -2841,7 +2868,9 @@ function ContactDetailsRows() {
                           : "text"
                     }
                     onChange={(value) =>
-                      updateContact(row.id, { [key]: value })
+                      updateContact(row.id, {
+                        [key]: key === "age" ? digitsOnly(value) : value,
+                      })
                     }
                     onBlur={() => markTouched(id)}
                     error={fieldError(id)}
@@ -4980,7 +5009,7 @@ function DATAntitoxinSection() {
     required: boolean,
     props?: {
       placeholder?: string;
-      inputMode?: "decimal" | "text";
+      inputMode?: "decimal" | "text" | "numeric";
       adornment?: string;
     },
   ) => (
@@ -4994,7 +5023,13 @@ function DATAntitoxinSection() {
         fullWidth
         value={value}
         placeholder={props?.placeholder}
-        onChange={(event) => onValueChange(event.target.value)}
+        onChange={(event) =>
+          onValueChange(
+            id === DAT_FIELD_IDS.doseUnits
+              ? digitsOnly(event.target.value)
+              : event.target.value,
+          )
+        }
         onBlur={() => markTouched(id)}
         error={Boolean(fieldError(id))}
         slotProps={{
@@ -5345,7 +5380,7 @@ function DATAntitoxinSection() {
                         DAT_REQUIRED.doseUnits,
                         {
                           placeholder: "Enter dose",
-                          inputMode: "decimal",
+                          inputMode: "numeric",
                           adornment: "units",
                         },
                       )}
@@ -6828,7 +6863,7 @@ function validateDAT(datInput: DATInformation | undefined): FormFieldErrors {
     if (R.doseUnits)
       errors[DAT_FIELD_IDS.doseUnits] = "Enter the dose administered (units).";
   } else if (
-    !/^(?:\d+(?:\.\d+)?|\.\d+)$/.test(dat.doseUnits.trim()) ||
+    !/^[0-9]+$/.test(dat.doseUnits.trim()) ||
     !Number.isFinite(Number(dat.doseUnits)) ||
     Number(dat.doseUnits) <= 0
   ) {

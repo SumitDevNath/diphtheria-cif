@@ -80,7 +80,7 @@ def test_full_orm_json_roundtrip_with_dat_contacts_and_avpu():
                                     'testResult':'hypersensitive','preTreatmentGiven':True,
                                     'preTreatments':['other'], 'otherPreTreatment':'Example',
                                     'sideEffectsOccurred':True,'sideEffects':['febrile_reaction'],
-                                    'administrationDate':'26/11/26','doseUnits':'1.5'})
+                                    'administrationDate':'26/11/26','doseUnits':'15000'})
     model=DiphtheriaSubmitRequest.model_validate(data)
     record=DiphtheriaInvestigation(id=uuid4(), facility_id='local-demo-facility',
         created_at=datetime.now(timezone.utc), updated_at=datetime.now(timezone.utc),
