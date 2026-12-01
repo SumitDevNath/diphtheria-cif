@@ -53,6 +53,7 @@ class BackgroundInformation(WireModel):
     contactKnownCase: Literal["yes", "no", "unknown"] | None
     contacts: list[DiphtheriaContact]
     householdSize: str
+    livesAlone: bool
     caregiversTreated: str | None
     similarIllnessInFamily: Literal["yes", "no"] | None
     similarIllnessDetails: str
@@ -97,7 +98,6 @@ class AntibioticRow(WireModel):
         return value
 
 class DATInformation(WireModel):
-    informationAvailable: bool
     given: Literal["yes", "no"] | None
     notGivenReason: Literal["not_available", "referred"] | None
     sensitivityTestDone: bool

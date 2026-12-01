@@ -70,7 +70,7 @@ def test_local_mode_uses_scoped_facility(monkeypatch):
 
 def test_full_orm_json_roundtrip_with_dat_contacts_and_avpu():
     data=complete_form()
-    data['background'].update({'contactKnownCase':'yes','householdSize':'0',
+    data['background'].update({'contactKnownCase':'yes','householdSize':'0', 'livesAlone':True,
                                'caregiversTreated':'3+'})
     data['background']['contacts'][0].update({'name':'Synthetic','age':'0','contactNumber':'demo'})
     data['clinical'].update({'hospitalVisitAvailable':True,
@@ -80,7 +80,7 @@ def test_full_orm_json_roundtrip_with_dat_contacts_and_avpu():
                                     'testResult':'hypersensitive','preTreatmentGiven':True,
                                     'preTreatments':['other'], 'otherPreTreatment':'Example',
                                     'sideEffectsOccurred':True,'sideEffects':['febrile_reaction'],
-                                    'administrationDate':'26/11/26','doseUnits':'15000'})
+                                    'administrationDate':'26/11/26','doseUnits':'1.5'})
     model=DiphtheriaSubmitRequest.model_validate(data)
     record=DiphtheriaInvestigation(id=uuid4(), facility_id='local-demo-facility',
         created_at=datetime.now(timezone.utc), updated_at=datetime.now(timezone.utc),

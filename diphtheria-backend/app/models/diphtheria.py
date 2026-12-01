@@ -47,7 +47,6 @@ def empty_clinical_selections() -> dict[str, dict[str, Any]]:
 def default_dat_information() -> dict[str, Any]:
     """Legacy records predate the DAT questionnaire; mark unavailable."""
     return {
-        "informationAvailable": False,
         "given": None, "notGivenReason": None, "sensitivityTestDone": False,
         "testResult": None, "preTreatmentGiven": False, "preTreatments": [],
         "otherPreTreatment": "", "manufacturer": "", "batchLot": "",
@@ -173,6 +172,9 @@ class DiphtheriaInvestigation(Base):
     )
     background_household_size: Mapped[str] = mapped_column(
         Text, nullable=False, default=""
+    )
+    background_lives_alone: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=text("false")
     )
     background_caregivers_treated: Mapped[str | None] = mapped_column(
         String(16)

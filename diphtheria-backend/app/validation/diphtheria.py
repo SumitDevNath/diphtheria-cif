@@ -21,7 +21,7 @@ INTEGER = re.compile(r"\d+", re.ASCII)
 DECIMAL = re.compile(r"-?(?:\d+(?:\.\d+)?|\.\d+)", re.ASCII)
 UNSIGNED_DECIMAL = re.compile(r"(?:\d+(?:\.\d+)?|\.\d+)", re.ASCII)
 BP = re.compile(r"(\d+)\s*/\s*(\d+)", re.ASCII)
-SCHOOL = re.compile(r"\b(teacher|student)\b", re.IGNORECASE)
+SCHOOL = re.compile(r"^(teacher|student)$", re.IGNORECASE)
 DAT_DATE = re.compile(r"(\d{2})/(\d{2})/(\d{2})", re.ASCII)
 CAREGIVER_OPTIONS = frozenset({"0", "1", "2", "3", "3+"})
 ETHNICITY_VALUES = frozenset(get_args(EthnicityValue))
@@ -175,11 +175,19 @@ def validate_submission(data: DiphtheriaFormData, *,
                 fail("background-contacts","Contact row IDs must be unique.")
             seen_contacts.add(contact.id)
             check_number(f"background-contact-{contact.id}-age",contact.age,mandatory=False)
-        check_number("background-householdSize",background.householdSize)
+        if background.livesAlone:
+            if background.householdSize != "0":
+                fail("background-householdSize", "Lives alone must record zero other residents.")
+        elif not re.fullmatch(r"[1-9][0-9]*", background.householdSize):
+            fail("background-householdSize", "Enter at least 1 resident, or select Lives alone.")
         if background.caregiversTreated is not None and background.caregiversTreated not in CAREGIVER_OPTIONS:
             fail("background-caregiversTreated","Select 0, 1, 2, 3 or 3+.")
-        if background.householdSize.strip() and background.similarIllnessInFamily == "yes":
+        if not background.livesAlone and re.fullmatch(r"[1-9][0-9]*", background.householdSize) and background.similarIllnessInFamily == "yes":
             req("background-similarIllnessDetails",background.similarIllnessDetails)
+        if not background.livesAlone and background.similarIllnessInFamily is None:
+            fail("background-similarIllnessInFamily", "Answer Yes or No for similar illness.")
+        if background.healthcareVisit is None:
+            fail("background-healthcareVisit", "Answer Yes or No for healthcare visit.")
         if background.healthcareVisit == "yes":
             check_date("background-healthcareVisitDate",background.healthcareVisitDate,mandatory=True)
             validate_facility(background.healthcareFacility,"background-healthcareFacility",fail)
@@ -231,47 +239,46 @@ def validate_submission(data: DiphtheriaFormData, *,
                 fail(f"treatment-{row.id}-endDate","End date cannot precede start date.")
 
     dat=data.treatment.dat
-    if dat.informationAvailable:
-        if dat.given is None:
-            fail("treatment-dat-given","Select Yes or No for DAT treatment given.")
-        elif dat.given == "yes":
-            if dat.sensitivityTestDone:
-                if dat.testResult is None:
-                    fail("treatment-dat-testResult","Select the test result.")
-                elif dat.testResult == "hypersensitive" and dat.preTreatmentGiven:
-                    if not dat.preTreatments:
-                        fail("treatment-dat-preTreatments","Select at least one pre-treatment.")
-                    if "other" in dat.preTreatments:
-                        req("treatment-dat-otherPreTreatment",dat.otherPreTreatment)
-            if dat.administrationDate.strip():
-                match=DAT_DATE.fullmatch(dat.administrationDate.strip())
-                if not match:
-                    fail("treatment-dat-administrationDate","Use DD/MM/YY.")
-                else:
-                    day,month,year=map(int,match.groups())
-                    try:
-                        dat_date=date(2000+year,month,day)
-                        if dat_date>today:
-                            fail("treatment-dat-administrationDate","Future dates are not allowed.")
-                    except ValueError:
-                        fail("treatment-dat-administrationDate","Enter a valid date (DD/MM/YY).")
-            check_number("treatment-dat-doseUnits",dat.doseUnits,mandatory=False,
-                         pattern=INTEGER,minimum=Decimal("0"))
-            if dat.doseUnits.strip() and INTEGER.fullmatch(dat.doseUnits.strip()):
+    if dat.given is None:
+        fail("treatment-dat-given","Select Yes or No for DAT treatment given.")
+    elif dat.given == "yes":
+        if dat.sensitivityTestDone:
+            if dat.testResult is None:
+                fail("treatment-dat-testResult","Select the test result.")
+            elif dat.testResult == "hypersensitive" and dat.preTreatmentGiven:
+                if not dat.preTreatments:
+                    fail("treatment-dat-preTreatments","Select at least one pre-treatment.")
+                if "other" in dat.preTreatments:
+                    req("treatment-dat-otherPreTreatment",dat.otherPreTreatment)
+        if dat.administrationDate.strip():
+            match=DAT_DATE.fullmatch(dat.administrationDate.strip())
+            if not match:
+                fail("treatment-dat-administrationDate","Use DD/MM/YY.")
+            else:
+                day,month,year=map(int,match.groups())
                 try:
-                    if Decimal(dat.doseUnits.strip()) == 0:
-                        fail("treatment-dat-doseUnits", "Enter a positive number of units.")
-                except InvalidOperation:
-                    pass
-            if dat.sideEffectsOccurred:
-                if not dat.sideEffects:
-                    fail("treatment-dat-sideEffects","Select at least one side effect.")
-                if "other" in dat.sideEffects:
-                    req("treatment-dat-otherSideEffect",dat.otherSideEffect)
-            if len(set(dat.preTreatments)) != len(dat.preTreatments):
-                fail("treatment-dat-preTreatments","Remove duplicate selections.")
-            if len(set(dat.sideEffects)) != len(dat.sideEffects):
-                fail("treatment-dat-sideEffects","Remove duplicate selections.")
+                    dat_date=date(2000+year,month,day)
+                    if dat_date>today:
+                        fail("treatment-dat-administrationDate","Future dates are not allowed.")
+                except ValueError:
+                    fail("treatment-dat-administrationDate","Enter a valid date (DD/MM/YY).")
+        check_number("treatment-dat-doseUnits",dat.doseUnits,mandatory=False,
+                     pattern=UNSIGNED_DECIMAL,minimum=Decimal("0"))
+        if dat.doseUnits.strip() and UNSIGNED_DECIMAL.fullmatch(dat.doseUnits.strip()):
+            try:
+                if Decimal(dat.doseUnits.strip()) == 0:
+                    fail("treatment-dat-doseUnits", "Enter a positive number of units.")
+            except InvalidOperation:
+                pass
+        if dat.sideEffectsOccurred:
+            if not dat.sideEffects:
+                fail("treatment-dat-sideEffects","Select at least one side effect.")
+            if "other" in dat.sideEffects:
+                req("treatment-dat-otherSideEffect",dat.otherSideEffect)
+        if len(set(dat.preTreatments)) != len(dat.preTreatments):
+            fail("treatment-dat-preTreatments","Remove duplicate selections.")
+        if len(set(dat.sideEffects)) != len(dat.sideEffects):
+            fail("treatment-dat-sideEffects","Remove duplicate selections.")
     # Consistency of hidden values is independent of required-field rules:
     # a hidden field must never silently persist contradictory information.
     check_conditional_values(data, fail)

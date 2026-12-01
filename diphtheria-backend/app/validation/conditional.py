@@ -18,9 +18,7 @@ Fail = Callable[[str, str], None]
 
 def check_conditional_values(data: DiphtheriaFormData, fail: Fail) -> None:
     identification = data.identification
-    if not identification.occupation or not re.search(
-        r"\b(teacher|student)\b", identification.occupation, flags=re.IGNORECASE
-    ):
+    if not identification.occupation or identification.occupation.strip().casefold() not in {"teacher", "student"}:
         if identification.schoolName.strip():
             fail("identification-schoolName", "Clear School/Madrasha Name when occupation is not Teacher or Student.")
 
@@ -37,6 +35,8 @@ def check_conditional_values(data: DiphtheriaFormData, fail: Fail) -> None:
             fail("background-contacts", "Clear contact records when known-case contact is not Yes.")
         if bg.householdSize.strip():
             fail("background-householdSize", "Clear residence count when known-case contact is not Yes.")
+        if bg.livesAlone:
+            fail("background-livesAlone", "Clear Lives alone when known-case contact is not Yes.")
         if bg.caregiversTreated is not None:
             fail("background-caregiversTreated", "Clear caregiver response when known-case contact is not Yes.")
         if bg.travelHistory is not None:
@@ -46,10 +46,10 @@ def check_conditional_values(data: DiphtheriaFormData, fail: Fail) -> None:
         if bg.healthcareVisit == "yes":
             fail("background-healthcareVisit", "Clear hidden healthcare-visit response.")
 
-    similar_visible = contact_yes and bool(bg.householdSize.strip())
+    similar_visible = contact_yes and not bg.livesAlone and bool(re.fullmatch(r"[1-9][0-9]*", bg.householdSize))
     if (not similar_visible or bg.similarIllnessInFamily != "yes") and bg.similarIllnessDetails.strip():
         fail("background-similarIllnessDetails", "Clear details when similar illness is not applicable or not Yes.")
-    if contact_yes and not bg.householdSize.strip() and bg.similarIllnessInFamily == "yes":
+    if contact_yes and not similar_visible and bg.similarIllnessInFamily == "yes":
         fail("background-similarIllnessInFamily", "Answer the residence count before selecting similar illness.")
 
     visit_visible = contact_yes and bg.healthcareVisit == "yes"
@@ -80,11 +80,6 @@ def check_conditional_values(data: DiphtheriaFormData, fail: Fail) -> None:
             fail("treatment-antibioticRows", "Clear hidden antibiotic therapy records.")
 
     dat = treatment.dat
-    if not dat.informationAvailable:
-        if dat.given is not None or dat.notGivenReason is not None or dat.sensitivityTestDone or dat.testResult is not None or dat.preTreatmentGiven or dat.preTreatments or dat.otherPreTreatment.strip() or dat.manufacturer.strip() or dat.batchLot.strip() or dat.administrationDate.strip() or dat.administrationMode is not None or dat.doseUnits.strip() or dat.sideEffectsOccurred or dat.sideEffects or dat.otherSideEffect.strip() or dat.infusionContinued is not None:
-            fail("treatment-dat-given", "Clear DAT answers when DAT information is unavailable.")
-        return
-
     if dat.given != "yes":
         if dat.sensitivityTestDone or dat.testResult is not None or dat.preTreatmentGiven or dat.preTreatments or dat.otherPreTreatment.strip() or dat.manufacturer.strip() or dat.batchLot.strip() or dat.administrationDate.strip() or dat.administrationMode is not None or dat.doseUnits.strip() or dat.sideEffectsOccurred or dat.sideEffects or dat.otherSideEffect.strip() or dat.infusionContinued is not None:
             fail("treatment-dat-given", "Clear DAT administration details unless DAT was given.")

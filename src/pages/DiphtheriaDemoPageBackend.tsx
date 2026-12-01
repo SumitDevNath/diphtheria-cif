@@ -236,6 +236,7 @@ interface BackgroundInformation<TTravel = unknown> {
   contactDetails: string; // Legacy data retained; replaced by contacts in the UI.
   contacts: DiphtheriaContact[];
   householdSize: string;
+  livesAlone: boolean;
   caregiversTreated: string | null;
   similarIllnessInFamily: YesNo;
   similarIllnessDetails: string;
@@ -295,7 +296,6 @@ type DATSideEffect = "anaphylaxis" | "febrile_reaction" | "other";
 type DATAdministrationMode = "iv" | "im";
 
 interface DATInformation {
-  informationAvailable: boolean; // DAT subsection toggle, initially ON
   given: YesNo;
   notGivenReason: DATNotGivenReason | null;
   sensitivityTestDone: boolean;
@@ -385,10 +385,11 @@ const REQUIRED_FIELDS = {
     contactDetails: false, // legacy field, no longer rendered
     contacts: false, // contacts may be left blank; entered age still checked
     householdSize: true,
+    livesAlone: false,
     caregiversTreated: false,
-    similarIllnessInFamily: false, // toggle
+    similarIllnessInFamily: true, // required Yes/No response, OFF means No
     similarIllnessDetails: true,
-    healthcareVisit: false, // toggle
+    healthcareVisit: true, // required Yes/No response, OFF means No
     healthcareVisitDate: true,
     healthcareFacility: true,
   },
@@ -417,7 +418,6 @@ const REQUIRED_FIELDS = {
     startDate: false,
     endDate: false,
     dat: {
-      informationAvailable: false, // optional section toggle
       given: true, // required only when DAT information is available
       notGivenReason: false,
       sensitivityTestDone: false, // toggle
@@ -438,10 +438,6 @@ const REQUIRED_FIELDS = {
   },
 } as const satisfies RequiredFieldsShape;
 
-// ----------------------------------------------------------------------------
-// ORIGINAL SOURCE: src/components/diphtheria/constants/form.constants.ts
-// ----------------------------------------------------------------------------
-
 const SECTION_DEFINITIONS: ReadonlyArray<{
   id: FormSectionKey;
   title: string;
@@ -450,7 +446,7 @@ const SECTION_DEFINITIONS: ReadonlyArray<{
 }> = [
   {
     id: "identification",
-    title: "More Case Information",
+    title: "More Information",
     number: null,
     phase: 3,
   },
@@ -461,7 +457,6 @@ const SECTION_DEFINITIONS: ReadonlyArray<{
   { id: "treatment", title: "Treatment Information", number: "05", phase: 8 },
 ];
 
-/** Existing section alias; edit required flags only in required.constants.ts. */
 const IDENTIFICATION_REQUIRED = REQUIRED_FIELDS.identification;
 
 const IDENTIFICATION_FIELD_IDS = {
@@ -526,7 +521,6 @@ function createEmptyClinicalSelection(): ClinicalSelection {
 
 function createInitialDATInformation(): DATInformation {
   return {
-    informationAvailable: true,
     given: null,
     notGivenReason: null,
     sensitivityTestDone: false,
@@ -570,6 +564,7 @@ function createInitialDiphtheriaData(): DiphtheriaFormData {
       contactDetails: "",
       contacts: [createEmptyDiphtheriaContact()],
       householdSize: "",
+      livesAlone: false,
       caregiversTreated: null,
       similarIllnessInFamily: "no",
       similarIllnessDetails: "",
@@ -604,10 +599,6 @@ function createInitialDiphtheriaData(): DiphtheriaFormData {
   };
 }
 
-// ----------------------------------------------------------------------------
-// ORIGINAL SOURCE: src/components/diphtheria/utils/form.utils.ts
-// ----------------------------------------------------------------------------
-
 function normalizeMedicationName(name: string): string {
   return name.trim().replace(/\s+/g, " ").toLocaleLowerCase();
 }
@@ -620,16 +611,6 @@ const FOCUSABLE_SELECTOR = [
   "button:not(:disabled)",
 ].join(", ");
 
-/**
- * Scroll to the first visible invalid field in DOM order.
- *
- * Compatible with:
- * - MUI TextField
- * - MUI Select / Autocomplete
- * - ToggleButtonGroup
- * - Clinical checkbox groups
- * - Dynamic antibiotic rows
- */
 function focusFirstInvalidField(errors: Record<string, string>): void {
   if (typeof document === "undefined" || Object.keys(errors).length === 0) {
     return;
@@ -797,10 +778,6 @@ function validateDatDate(value: string, noFuture = true): string | null {
   return null;
 }
 
-// ----------------------------------------------------------------------------
-// ORIGINAL SOURCE: src/components/diphtheria/validation/form.validation.ts
-// ----------------------------------------------------------------------------
-
 interface ConditionalRule {
   when?: (data: DiphtheriaFormData) => boolean;
 }
@@ -822,10 +799,6 @@ interface ValidationResult {
   incompleteSections: FormSectionKey[];
 }
 
-/**
- * Works with both fixed fields and dynamic collections.
- * First error for a field wins.
- */
 function runValidation(
   data: DiphtheriaFormData,
   rules: readonly ValidationRule[],
@@ -877,67 +850,31 @@ function evaluateForm(
   };
 }
 
-// ----------------------------------------------------------------------------
-// ORIGINAL SOURCE: src/components/diphtheria/utils/demographics.utils.ts
-// ----------------------------------------------------------------------------
-
 function isSchoolOccupation(occupation: string | null): boolean {
-  return /\b(teacher|student)\b/i.test(occupation?.trim() ?? "");
+  return /^(teacher|student)$/i.test(occupation?.trim() ?? "");
 }
 
-// ----------------------------------------------------------------------------
-// ORIGINAL SOURCE: src/components/diphtheria/utils/dat.utils.ts
-// ----------------------------------------------------------------------------
-
-/** Older saved DAT records may not contain the new availability flag. */
-function isDATInformationAvailable(value: DATInformation | undefined): boolean {
-  if (!value) return false;
-  if (typeof value.informationAvailable === "boolean")
-    return value.informationAvailable;
-  return value.given === "yes" || value.given === "no";
-}
-
-/** Clears hidden DAT answers without touching the antibiotic records. */
 function normalizeDATInformation(value: DATInformation): DATInformation {
-  const available = isDATInformationAvailable(value);
-  const dat = {
-    ...createInitialDATInformation(),
-    ...value,
-    informationAvailable: available,
-  };
-
-  if (!available) {
-    return { ...createInitialDATInformation(), informationAvailable: false };
-  }
-
+  const dat = { ...createInitialDATInformation(), ...value };
   if (dat.given !== "yes") {
     return {
       ...createInitialDATInformation(),
-      informationAvailable: true,
       given: dat.given,
       notGivenReason: dat.given === "no" ? dat.notGivenReason : null,
     };
   }
-
   dat.notGivenReason = null;
-
   if (!dat.sensitivityTestDone) dat.testResult = null;
   if (!dat.sensitivityTestDone || dat.testResult !== "hypersensitive") {
     dat.preTreatmentGiven = false;
   }
   if (!dat.preTreatmentGiven) dat.preTreatments = [];
   if (!dat.preTreatments.includes("other")) dat.otherPreTreatment = "";
-
   if (!dat.manufacturer.trim()) dat.batchLot = "";
   if (!dat.sideEffectsOccurred) dat.sideEffects = [];
   if (!dat.sideEffects.includes("other")) dat.otherSideEffect = "";
-
   return dat;
 }
-
-// ----------------------------------------------------------------------------
-// ORIGINAL SOURCE: src/components/diphtheria/context/DiphtheriaFormContext.tsx
-// ----------------------------------------------------------------------------
 
 type FormAction =
   | {
@@ -1043,6 +980,7 @@ function applyFormAction(
         next.contactDetails = "";
         next.contacts = [createEmptyDiphtheriaContact()];
         next.householdSize = "";
+        next.livesAlone = false;
         next.caregiversTreated = null;
         next.travelHistory = null;
 
@@ -1056,8 +994,9 @@ function applyFormAction(
         return { ...data, background: next };
       }
 
-      // Question 4 depends on Question 2 (residence count) having an answer.
-      if (next.householdSize.trim() === "") {
+      // Lives alone records zero others; otherwise require an integer of at least 1.
+      if (next.livesAlone) next.householdSize = "0";
+      if (next.householdSize.trim() === "" || next.livesAlone) {
         next.similarIllnessInFamily = "no";
         next.similarIllnessDetails = "";
       }
@@ -2304,6 +2243,7 @@ const BACKGROUND_FIELD_IDS = {
   contactDetails: "background-contactDetails",
   contacts: "background-contacts",
   householdSize: "background-householdSize",
+  livesAlone: "background-livesAlone",
   caregiversTreated: "background-caregiversTreated",
   similarIllnessInFamily: "background-similarIllnessInFamily",
   similarIllnessDetails: "background-similarIllnessDetails",
@@ -3034,6 +2974,7 @@ function BackgroundInformationSection_Question({
 interface ToggleCardProps {
   id: string;
   title: string;
+  required?: boolean;
   checked: boolean;
   onChange: (checked: boolean) => void;
   disabled: boolean;
@@ -3043,6 +2984,7 @@ interface ToggleCardProps {
 function ToggleCard({
   id,
   title,
+  required = false,
   checked,
   onChange,
   disabled,
@@ -3061,7 +3003,10 @@ function ToggleCard({
           borderBottom: checked ? "1px solid #D6E3F0" : "none",
         }}
       >
-        <Typography sx={questionSx}>{title}</Typography>
+        <Typography sx={questionSx}>
+          {title}
+          {required && <RequiredMark />}
+        </Typography>
 
         <Box sx={{ flexShrink: 0 }}>
           <ToggleSwitch
@@ -3098,7 +3043,8 @@ function BackgroundInformationSection({
 
   const healthcareVisitOn = background.healthcareVisit === "yes";
 
-  const hasResidenceAnswer = background.householdSize.trim() !== "";
+  const hasResidenceAnswer =
+    !background.livesAlone && /^[1-9]\d*$/.test(background.householdSize);
 
   return (
     <Box sx={{ p: { xs: 1.5, sm: 2 }, minWidth: 0 }}>
@@ -3230,20 +3176,22 @@ function BackgroundInformationSection({
                       id={BACKGROUND_FIELD_IDS.householdSize}
                       required={BACKGROUND_REQUIRED.householdSize}
                     >
-                      Number of persons living in the residence
+                      Number of persons living in the residence except case
                     </FieldLabel>
 
                     <TextField
                       id={BACKGROUND_FIELD_IDS.householdSize}
                       size="small"
                       fullWidth
-                      type="number"
-                      value={background.householdSize}
+                      value={
+                        background.livesAlone ? "" : background.householdSize
+                      }
+                      disabled={background.livesAlone}
                       onChange={(event) =>
                         update({
                           section: "background",
                           patch: {
-                            householdSize: event.target.value,
+                            householdSize: digitsOnly(event.target.value),
                           },
                         })
                       }
@@ -3255,12 +3203,32 @@ function BackgroundInformationSection({
                       )}
                       slotProps={{
                         htmlInput: {
-                          min: 0,
-                          step: 1,
+                          inputMode: "numeric",
                           readOnly,
                           "aria-describedby": `${BACKGROUND_FIELD_IDS.householdSize}-helper`,
                         },
                       }}
+                    />
+                    <FormControlLabel
+                      sx={{ mt: 0.25, ml: 0 }}
+                      control={
+                        <Checkbox
+                          id={BACKGROUND_FIELD_IDS.livesAlone}
+                          checked={background.livesAlone}
+                          disabled={readOnly}
+                          onChange={(_, livesAlone) =>
+                            update({
+                              section: "background",
+                              patch: {
+                                livesAlone,
+                                householdSize: livesAlone ? "0" : "",
+                              },
+                            })
+                          }
+                          size="small"
+                        />
+                      }
+                      label="Case lives alone"
                     />
 
                     <FieldError
@@ -3313,7 +3281,6 @@ function BackgroundInformationSection({
                 </Box>
               </Box>
 
-              {/* Q4 and Q5 retain their blue toggle cards and dependent fields. */}
               <Box sx={BackgroundInformationSection_rowPaddingSx}>
                 <Box
                   sx={{
@@ -3330,6 +3297,7 @@ function BackgroundInformationSection({
                     <ToggleCard
                       id={BACKGROUND_FIELD_IDS.similarIllnessInFamily}
                       title="4. Other people with similar illness in the family?"
+                      required
                       checked={similarIllnessOn}
                       disabled={readOnly}
                       onChange={(checked) =>
@@ -3399,6 +3367,7 @@ function BackgroundInformationSection({
                   <ToggleCard
                     id={BACKGROUND_FIELD_IDS.healthcareVisit}
                     title="5. Attended health care facility in last 10 days?"
+                    required
                     checked={healthcareVisitOn}
                     disabled={readOnly}
                     onChange={(checked) =>
@@ -3489,7 +3458,7 @@ const CaseIdentificationSection_fieldSx = {
   },
 } as const;
 
-/** Quick choices; users may also type any other occupation. */
+/** Fixed occupation choices plus Other, which accepts an explicit specification. */
 const OCCUPATION_SUGGESTIONS: readonly string[] = [
   "Student",
   "Teacher",
@@ -3498,6 +3467,10 @@ const OCCUPATION_SUGGESTIONS: readonly string[] = [
   "Business",
   "Service",
   "Unemployed",
+];
+const OCCUPATION_OPTIONS: readonly Option<string>[] = [
+  ...OCCUPATION_SUGGESTIONS.map((value) => ({ value, label: value })),
+  { value: "other", label: "Other — specify" },
 ];
 
 /** Exactly three permitted NDSS Diphtheria ethnicity choices. */
@@ -3512,7 +3485,15 @@ function CaseIdentificationSection() {
     useDiphtheriaForm();
 
   const identification = data.identification;
-  const showSchool = isSchoolOccupation(identification.occupation);
+  const [otherOccupationSelected, setOtherOccupationSelected] = useState(false);
+  const showOtherOccupation =
+    otherOccupationSelected ||
+    Boolean(
+      identification.occupation &&
+      !OCCUPATION_SUGGESTIONS.includes(identification.occupation),
+    );
+  const showSchool =
+    !showOtherOccupation && isSchoolOccupation(identification.occupation);
 
   return (
     <Box
@@ -3530,64 +3511,55 @@ function CaseIdentificationSection() {
         minWidth: 0,
       }}
     >
-      {/* OCCUPATION — suggestions plus unrestricted free-text entry. */}
+      {/* OCCUPATION — predefined choices with an Other specification. */}
       <Box sx={CaseIdentificationSection_fieldSx}>
-        <FieldLabel
+        <SelectField<string>
           id={IDENTIFICATION_FIELD_IDS.occupation}
-          required={IDENTIFICATION_REQUIRED.occupation}
-        >
-          Occupation
-        </FieldLabel>
-        <Autocomplete<string, false, false, true>
-          freeSolo
-          size="small"
-          fullWidth
-          readOnly={readOnly}
-          options={OCCUPATION_SUGGESTIONS}
-          value={identification.occupation ?? ""}
-          onInputChange={(_, input, reason) => {
-            if (reason === "input" || reason === "clear") {
-              update({
-                section: "identification",
-                patch: {
-                  occupation: input || null,
-                  ...(isSchoolOccupation(input) ? {} : { schoolName: "" }),
-                },
-              });
-            }
-          }}
-          onChange={(_, option) => {
-            const occupation = typeof option === "string" ? option : null;
+          label="Occupation"
+          value={showOtherOccupation ? "other" : identification.occupation}
+          options={OCCUPATION_OPTIONS}
+          onChange={(choice) => {
+            const isOther = choice === "other";
+            setOtherOccupationSelected(isOther);
             update({
               section: "identification",
               patch: {
-                occupation,
-                ...(isSchoolOccupation(occupation) ? {} : { schoolName: "" }),
+                occupation: isOther ? "" : choice,
+                schoolName: isSchoolOccupation(choice)
+                  ? identification.schoolName
+                  : "",
               },
             });
           }}
-          renderInput={(params) => (
+          onBlur={() => markTouched(IDENTIFICATION_FIELD_IDS.occupation)}
+          error={fieldError(IDENTIFICATION_FIELD_IDS.occupation)}
+          required={IDENTIFICATION_REQUIRED.occupation}
+          readOnly={readOnly}
+        />
+        {showOtherOccupation && (
+          <Box sx={{ mt: 1 }}>
             <TextField
-              {...params}
-              id={IDENTIFICATION_FIELD_IDS.occupation}
-              placeholder="Select or enter occupation"
-              error={Boolean(fieldError(IDENTIFICATION_FIELD_IDS.occupation))}
-              onBlur={() => markTouched(IDENTIFICATION_FIELD_IDS.occupation)}
-              slotProps={{
-                ...params.slotProps,
-                htmlInput: {
-                  ...params.slotProps.htmlInput,
-                  "aria-describedby": `${IDENTIFICATION_FIELD_IDS.occupation}-helper`,
-                },
+              id="identification-occupation-other"
+              placeholder="Specify other occupation"
+              size="small"
+              fullWidth
+              value={identification.occupation ?? ""}
+              onChange={(event) => {
+                const value = event.target.value;
+                if (OCCUPATION_SUGGESTIONS.includes(value)) {
+                  setOtherOccupationSelected(false);
+                }
+                update({
+                  section: "identification",
+                  patch: { occupation: value, schoolName: "" },
+                });
               }}
+              error={Boolean(fieldError(IDENTIFICATION_FIELD_IDS.occupation))}
+              slotProps={{ htmlInput: { readOnly } }}
               sx={CaseIdentificationSection_fieldSx}
             />
-          )}
-        />
-        <FieldError
-          id={IDENTIFICATION_FIELD_IDS.occupation}
-          message={fieldError(IDENTIFICATION_FIELD_IDS.occupation)}
-        />
+          </Box>
+        )}
       </Box>
 
       {/* SCHOOL / MADRASHA NAME — shown only for Teacher or Student. */}
@@ -4295,7 +4267,6 @@ function antibioticFieldId(rowId: string, field: AntibioticFieldKey): string {
 const TREATMENT_REQUIRED = REQUIRED_FIELDS.treatment;
 
 const DAT_FIELD_IDS = {
-  informationAvailable: "treatment-dat-informationAvailable",
   given: "treatment-dat-given",
   notGivenReason: "treatment-dat-notGivenReason",
   sensitivityTestDone: "treatment-dat-sensitivityTestDone",
@@ -4771,7 +4742,7 @@ interface ToggleRowProps {
   children?: ReactNode;
 }
 
-/** Title + switch + live "Yes / No" state, with details that expand below. */
+/** Title + switch, with dependent details expanding below. */
 function ToggleRow({
   id,
   title,
@@ -4800,19 +4771,6 @@ function ToggleRow({
             disabled={disabled}
             ariaLabel={title}
           />
-          <Typography
-            aria-hidden
-            sx={{
-              minWidth: 24,
-              color: checked
-                ? DATAntitoxinSection_t.accent
-                : DATAntitoxinSection_t.muted,
-              fontSize: "0.8125rem",
-              fontWeight: 600,
-            }}
-          >
-            {checked ? "Yes" : "No"}
-          </Typography>
         </Box>
       </Box>
       <Collapse in={checked} unmountOnExit>
@@ -4992,7 +4950,6 @@ function DATAntitoxinSection() {
 
   // Existing saved investigations may predate the new DAT section.
   const dat = data.treatment.dat ?? createInitialDATInformation();
-  const datInformationAvailable = isDATInformationAvailable(dat);
 
   const change = (patch: Partial<DATInformation>) => {
     update({
@@ -5103,349 +5060,308 @@ function DATAntitoxinSection() {
           >
             Diphtheria Antitoxin (DAT)
           </Typography>
-
-          {/* Independent DAT availability toggle, matching the antibiotic switch. */}
-          <Box
-            sx={{
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "space-between",
-              gap: 1.25,
-              px: 1.25,
-              py: 0.5,
-              bgcolor: "#DEEBFB",
-              borderRadius: "12px",
-              maxWidth: "100%",
-            }}
-          >
-            <Typography
-              sx={{
-                color: "#173B69",
-                fontSize: "0.875rem",
-                fontWeight: 600,
-                lineHeight: 1.4,
-              }}
-            >
-              Diphtheria Antitoxin (DAT) information available?
-            </Typography>
-            <ToggleSwitch
-              id={DAT_FIELD_IDS.informationAvailable}
-              checked={datInformationAvailable}
-              disabled={readOnly}
-              ariaLabel="Diphtheria Antitoxin (DAT) information available?"
-              onChange={(informationAvailable) =>
-                change({ informationAvailable })
-              }
-            />
-          </Box>
         </Box>
 
-        <Collapse in={datInformationAvailable} unmountOnExit>
-          <Box sx={{ minWidth: 0 }}>
-            {/* Q1: DAT treatment given? */}
-            <DATAntitoxinSection_Question number={1} variant="choice">
-              <Box
-                sx={{
-                  display: "flex",
-                  flexDirection: { xs: "column", md: "row" },
-                  alignItems: "flex-start",
-                  flexWrap: "wrap",
-                  columnGap: 2.5,
-                  rowGap: 1.5,
-                  minWidth: 0,
-                }}
-              >
-                <YesNoField
-                  id={DAT_FIELD_IDS.given}
-                  label="DAT treatment given?"
-                  value={dat.given}
-                  onChange={(given) => change({ given })}
-                  onBlur={() => markTouched(DAT_FIELD_IDS.given)}
-                  error={fieldError(DAT_FIELD_IDS.given)}
-                  readOnly={readOnly}
-                  required={DAT_REQUIRED.given}
-                  inline
-                />
+        <Box sx={{ minWidth: 0 }}>
+          {/* Q1: DAT treatment given? */}
+          <DATAntitoxinSection_Question number={1} variant="choice">
+            <Box
+              sx={{
+                display: "flex",
+                flexDirection: { xs: "column", md: "row" },
+                alignItems: "flex-start",
+                flexWrap: "wrap",
+                columnGap: 2.5,
+                rowGap: 1.5,
+                minWidth: 0,
+              }}
+            >
+              <YesNoField
+                id={DAT_FIELD_IDS.given}
+                label="DAT treatment given?"
+                value={dat.given}
+                onChange={(given) => change({ given })}
+                onBlur={() => markTouched(DAT_FIELD_IDS.given)}
+                error={fieldError(DAT_FIELD_IDS.given)}
+                readOnly={readOnly}
+                required={DAT_REQUIRED.given}
+                inline
+              />
 
-                {/* Restore the previous inline reason + dropdown layout only for No. */}
-                {dat.given === "no" && (
-                  <Box
+              {/* Restore the previous inline reason + dropdown layout only for No. */}
+              {dat.given === "no" && (
+                <Box
+                  sx={{
+                    display: "flex",
+                    flexDirection: { xs: "column", sm: "row" },
+                    alignItems: "flex-start",
+                    gap: 1.5,
+                    flex: { md: "0 1 45%" },
+                    minWidth: { xs: 0, md: 330 },
+                    width: { xs: "100%", md: "auto" },
+                  }}
+                >
+                  <Typography
+                    component="label"
+                    htmlFor={DAT_FIELD_IDS.notGivenReason}
                     sx={{
+                      ...labelSx,
+                      height: 40,
                       display: "flex",
-                      flexDirection: { xs: "column", sm: "row" },
-                      alignItems: "flex-start",
-                      gap: 1.5,
-                      flex: { md: "0 1 45%" },
-                      minWidth: { xs: 0, md: 330 },
-                      width: { xs: "100%", md: "auto" },
+                      alignItems: "center",
+                      gap: 0.25,
+                      flexShrink: 0,
+                      whiteSpace: "nowrap",
                     }}
                   >
-                    <Typography
-                      component="label"
-                      htmlFor={DAT_FIELD_IDS.notGivenReason}
-                      sx={{
-                        ...labelSx,
-                        height: 40,
-                        display: "flex",
-                        alignItems: "center",
-                        gap: 0.25,
-                        flexShrink: 0,
-                        whiteSpace: "nowrap",
-                      }}
-                    >
-                      Why DAT was not given
-                      {DAT_REQUIRED.notGivenReason && <RequiredMark />}
-                    </Typography>
+                    Why DAT was not given
+                    {DAT_REQUIRED.notGivenReason && <RequiredMark />}
+                  </Typography>
 
-                    <Box
-                      sx={{
-                        flex: 1,
-                        minWidth: 150,
-                        // Only hide this SelectField's duplicate label, not its error.
-                        "& .MuiFormLabel-root": { display: "none" },
-                      }}
-                    >
-                      <SelectField
-                        id={DAT_FIELD_IDS.notGivenReason}
-                        label="Why DAT was not given"
-                        placeholder="Select reason"
-                        value={dat.notGivenReason}
-                        options={DAT_NOT_GIVEN_REASONS}
-                        onChange={(notGivenReason) =>
-                          change({ notGivenReason })
-                        }
-                        onBlur={() => markTouched(DAT_FIELD_IDS.notGivenReason)}
-                        error={fieldError(DAT_FIELD_IDS.notGivenReason)}
-                        required={DAT_REQUIRED.notGivenReason}
-                        readOnly={readOnly}
-                      />
-                    </Box>
-                  </Box>
-                )}
-              </Box>
-            </DATAntitoxinSection_Question>
-
-            {/* Q2 – Q7: only when DAT was given */}
-            <Collapse in={dat.given === "yes"} unmountOnExit>
-              <Box
-                sx={{ borderTop: `1px solid ${DATAntitoxinSection_t.divider}` }}
-              >
-                <Stack
-                  divider={
-                    <Divider
-                      sx={{ borderColor: DATAntitoxinSection_t.divider }}
+                  <Box
+                    sx={{
+                      flex: 1,
+                      minWidth: 150,
+                      // Only hide this SelectField's duplicate label, not its error.
+                      "& .MuiFormLabel-root": { display: "none" },
+                    }}
+                  >
+                    <SelectField
+                      id={DAT_FIELD_IDS.notGivenReason}
+                      label="Why DAT was not given"
+                      placeholder="Select reason"
+                      value={dat.notGivenReason}
+                      options={DAT_NOT_GIVEN_REASONS}
+                      onChange={(notGivenReason) => change({ notGivenReason })}
+                      onBlur={() => markTouched(DAT_FIELD_IDS.notGivenReason)}
+                      error={fieldError(DAT_FIELD_IDS.notGivenReason)}
+                      required={DAT_REQUIRED.notGivenReason}
+                      readOnly={readOnly}
                     />
-                  }
-                >
-                  {/* Q2: Sensitivity test */}
-                  <Box sx={DATAntitoxinSection_rowPaddingSx}>
-                    <SwitchCard
-                      id={DAT_FIELD_IDS.sensitivityTestDone}
-                      title="2. Sensitivity test done?"
-                      checked={dat.sensitivityTestDone}
-                      onChange={(sensitivityTestDone) =>
-                        change({ sensitivityTestDone })
-                      }
-                      disabled={readOnly}
-                    >
-                      <Box sx={{ maxWidth: 420, minWidth: 0 }}>
-                        <SelectField
-                          id={DAT_FIELD_IDS.testResult}
-                          label="Test results"
-                          placeholder="Select test result"
-                          value={dat.testResult}
-                          options={DAT_TEST_RESULTS}
-                          onChange={(testResult) => change({ testResult })}
-                          onBlur={() => markTouched(DAT_FIELD_IDS.testResult)}
-                          error={fieldError(DAT_FIELD_IDS.testResult)}
-                          required={DAT_REQUIRED.testResult}
-                          readOnly={readOnly}
-                        />
-                      </Box>
-
-                      <Collapse
-                        in={dat.testResult === "hypersensitive"}
-                        unmountOnExit
-                      >
-                        <FollowUp>
-                          <ToggleRow
-                            id={DAT_FIELD_IDS.preTreatmentGiven}
-                            title="Pre-treatment given?"
-                            checked={dat.preTreatmentGiven}
-                            onChange={(preTreatmentGiven) =>
-                              change({ preTreatmentGiven })
-                            }
-                            disabled={readOnly}
-                          >
-                            <MultiChoice<DATPreTreatment>
-                              id={DAT_FIELD_IDS.preTreatments}
-                              label="Select at least one pre-treatment"
-                              options={DAT_PRETREATMENT_OPTIONS}
-                              selected={dat.preTreatments}
-                              onChange={(preTreatments) =>
-                                change({ preTreatments })
-                              }
-                              error={fieldError(DAT_FIELD_IDS.preTreatments)}
-                              required={DAT_REQUIRED.preTreatments}
-                              disabled={readOnly}
-                            />
-                            {dat.preTreatments.includes("other") && (
-                              <Box sx={{ mt: 1.5, maxWidth: 480 }}>
-                                {textField(
-                                  DAT_FIELD_IDS.otherPreTreatment,
-                                  "Other pre-treatment (specify)",
-                                  dat.otherPreTreatment,
-                                  (otherPreTreatment) =>
-                                    change({ otherPreTreatment }),
-                                  DAT_REQUIRED.otherPreTreatment,
-                                  { placeholder: "Specify pre-treatment" },
-                                )}
-                              </Box>
-                            )}
-                          </ToggleRow>
-                        </FollowUp>
-                      </Collapse>
-                    </SwitchCard>
                   </Box>
+                </Box>
+              )}
+            </Box>
+          </DATAntitoxinSection_Question>
 
-                  {/* Q3: Manufacturer and dependent batch */}
-                  <DATAntitoxinSection_Question number={3}>
-                    <Box sx={twoColumnsSx}>
-                      {textField(
-                        DAT_FIELD_IDS.manufacturer,
-                        "Manufacturer of DAT",
-                        dat.manufacturer,
-                        (manufacturer) => change({ manufacturer }),
-                        DAT_REQUIRED.manufacturer,
-                        { placeholder: "Enter manufacturer" },
-                      )}
-                      {dat.manufacturer.trim() &&
-                        textField(
-                          DAT_FIELD_IDS.batchLot,
-                          "Batch/Lot No. of DAT",
-                          dat.batchLot,
-                          (batchLot) => change({ batchLot }),
-                          DAT_REQUIRED.batchLot,
-                          { placeholder: "Enter batch / lot number" },
-                        )}
-                    </Box>
-                  </DATAntitoxinSection_Question>
-
-                  {/* Q4: Date and mode */}
-                  <DATAntitoxinSection_Question number={4}>
-                    <Box sx={twoColumnsSx}>
-                      <DateField
-                        id={DAT_FIELD_IDS.administrationDate}
-                        label="Date of DAT administration (DD/MM/YY)"
-                        displayFormat="DD/MM/YY"
-                        value={dat.administrationDate}
-                        onChange={(administrationDate) =>
-                          change({ administrationDate })
-                        }
-                        onBlur={() =>
-                          markTouched(DAT_FIELD_IDS.administrationDate)
-                        }
-                        error={fieldError(DAT_FIELD_IDS.administrationDate)}
-                        required={DAT_REQUIRED.administrationDate}
-                        readOnly={readOnly}
-                        noFuture
-                      />
-                      <SelectField
-                        id={DAT_FIELD_IDS.administrationMode}
-                        label="Mode of administration"
-                        placeholder="Select IV or IM"
-                        value={dat.administrationMode}
-                        options={DAT_ADMINISTRATION_MODES}
-                        onChange={(administrationMode) =>
-                          change({ administrationMode })
-                        }
-                        onBlur={() =>
-                          markTouched(DAT_FIELD_IDS.administrationMode)
-                        }
-                        error={fieldError(DAT_FIELD_IDS.administrationMode)}
-                        required={DAT_REQUIRED.administrationMode}
-                        readOnly={readOnly}
-                      />
-                    </Box>
-                  </DATAntitoxinSection_Question>
-
-                  {/* Q5: Dose */}
-                  <DATAntitoxinSection_Question number={5}>
+          {/* Q2 – Q7: only when DAT was given */}
+          <Collapse in={dat.given === "yes"} unmountOnExit>
+            <Box
+              sx={{ borderTop: `1px solid ${DATAntitoxinSection_t.divider}` }}
+            >
+              <Stack
+                divider={
+                  <Divider
+                    sx={{ borderColor: DATAntitoxinSection_t.divider }}
+                  />
+                }
+              >
+                {/* Q2: Sensitivity test */}
+                <Box sx={DATAntitoxinSection_rowPaddingSx}>
+                  <SwitchCard
+                    id={DAT_FIELD_IDS.sensitivityTestDone}
+                    title="2. Sensitivity test done?"
+                    checked={dat.sensitivityTestDone}
+                    onChange={(sensitivityTestDone) =>
+                      change({ sensitivityTestDone })
+                    }
+                    disabled={readOnly}
+                  >
                     <Box sx={{ maxWidth: 420, minWidth: 0 }}>
-                      {textField(
-                        DAT_FIELD_IDS.doseUnits,
-                        "Dose administered (units)",
-                        dat.doseUnits,
-                        (doseUnits) => change({ doseUnits }),
-                        DAT_REQUIRED.doseUnits,
-                        {
-                          placeholder: "Enter dose",
-                          inputMode: "numeric",
-                          adornment: "units",
-                        },
-                      )}
-                    </Box>
-                  </DATAntitoxinSection_Question>
-
-                  {/* Q6: Side effects */}
-                  <Box sx={DATAntitoxinSection_rowPaddingSx}>
-                    <SwitchCard
-                      id={DAT_FIELD_IDS.sideEffectsOccurred}
-                      title="6. Side effects of DAT?"
-                      checked={dat.sideEffectsOccurred}
-                      onChange={(sideEffectsOccurred) =>
-                        change({ sideEffectsOccurred })
-                      }
-                      disabled={readOnly}
-                    >
-                      <MultiChoice<DATSideEffect>
-                        id={DAT_FIELD_IDS.sideEffects}
-                        label="Select at least one side effect"
-                        options={DAT_SIDE_EFFECT_OPTIONS}
-                        selected={dat.sideEffects}
-                        onChange={(sideEffects) => change({ sideEffects })}
-                        error={fieldError(DAT_FIELD_IDS.sideEffects)}
-                        required={DAT_REQUIRED.sideEffects}
-                        disabled={readOnly}
+                      <SelectField
+                        id={DAT_FIELD_IDS.testResult}
+                        label="Test results"
+                        placeholder="Select test result"
+                        value={dat.testResult}
+                        options={DAT_TEST_RESULTS}
+                        onChange={(testResult) => change({ testResult })}
+                        onBlur={() => markTouched(DAT_FIELD_IDS.testResult)}
+                        error={fieldError(DAT_FIELD_IDS.testResult)}
+                        required={DAT_REQUIRED.testResult}
+                        readOnly={readOnly}
                       />
-                      {dat.sideEffects.includes("other") && (
-                        <Box sx={{ maxWidth: 480, mt: 1.5 }}>
-                          {textField(
-                            DAT_FIELD_IDS.otherSideEffect,
-                            "Other side effect (describe)",
-                            dat.otherSideEffect,
-                            (otherSideEffect) => change({ otherSideEffect }),
-                            DAT_REQUIRED.otherSideEffect,
-                            { placeholder: "Describe the side effect" },
-                          )}
-                        </Box>
-                      )}
-                    </SwitchCard>
-                  </Box>
+                    </Box>
 
-                  {/* Q7: Infusion continued? */}
-                  <DATAntitoxinSection_Question number={7} variant="choice">
-                    <YesNoField
-                      id={DAT_FIELD_IDS.infusionContinued}
-                      label="DAT infusion continued?"
-                      value={dat.infusionContinued}
-                      onChange={(infusionContinued) =>
-                        change({ infusionContinued })
+                    <Collapse
+                      in={dat.testResult === "hypersensitive"}
+                      unmountOnExit
+                    >
+                      <FollowUp>
+                        <ToggleRow
+                          id={DAT_FIELD_IDS.preTreatmentGiven}
+                          title="Pre-treatment given?"
+                          checked={dat.preTreatmentGiven}
+                          onChange={(preTreatmentGiven) =>
+                            change({ preTreatmentGiven })
+                          }
+                          disabled={readOnly}
+                        >
+                          <MultiChoice<DATPreTreatment>
+                            id={DAT_FIELD_IDS.preTreatments}
+                            label="Select at least one pre-treatment"
+                            options={DAT_PRETREATMENT_OPTIONS}
+                            selected={dat.preTreatments}
+                            onChange={(preTreatments) =>
+                              change({ preTreatments })
+                            }
+                            error={fieldError(DAT_FIELD_IDS.preTreatments)}
+                            required={DAT_REQUIRED.preTreatments}
+                            disabled={readOnly}
+                          />
+                          {dat.preTreatments.includes("other") && (
+                            <Box sx={{ mt: 1.5, maxWidth: 480 }}>
+                              {textField(
+                                DAT_FIELD_IDS.otherPreTreatment,
+                                "Other pre-treatment (specify)",
+                                dat.otherPreTreatment,
+                                (otherPreTreatment) =>
+                                  change({ otherPreTreatment }),
+                                DAT_REQUIRED.otherPreTreatment,
+                                { placeholder: "Specify pre-treatment" },
+                              )}
+                            </Box>
+                          )}
+                        </ToggleRow>
+                      </FollowUp>
+                    </Collapse>
+                  </SwitchCard>
+                </Box>
+
+                {/* Q3: Manufacturer and dependent batch */}
+                <DATAntitoxinSection_Question number={3}>
+                  <Box sx={twoColumnsSx}>
+                    {textField(
+                      DAT_FIELD_IDS.manufacturer,
+                      "Manufacturer of DAT",
+                      dat.manufacturer,
+                      (manufacturer) => change({ manufacturer }),
+                      DAT_REQUIRED.manufacturer,
+                      { placeholder: "Enter manufacturer" },
+                    )}
+                    {dat.manufacturer.trim() &&
+                      textField(
+                        DAT_FIELD_IDS.batchLot,
+                        "Batch/Lot No. of DAT",
+                        dat.batchLot,
+                        (batchLot) => change({ batchLot }),
+                        DAT_REQUIRED.batchLot,
+                        { placeholder: "Enter batch / lot number" },
+                      )}
+                  </Box>
+                </DATAntitoxinSection_Question>
+
+                {/* Q4: Date and mode */}
+                <DATAntitoxinSection_Question number={4}>
+                  <Box sx={twoColumnsSx}>
+                    <DateField
+                      id={DAT_FIELD_IDS.administrationDate}
+                      label="Date of DAT administration (DD/MM/YY)"
+                      displayFormat="DD/MM/YY"
+                      value={dat.administrationDate}
+                      onChange={(administrationDate) =>
+                        change({ administrationDate })
                       }
                       onBlur={() =>
-                        markTouched(DAT_FIELD_IDS.infusionContinued)
+                        markTouched(DAT_FIELD_IDS.administrationDate)
                       }
-                      error={fieldError(DAT_FIELD_IDS.infusionContinued)}
-                      required={DAT_REQUIRED.infusionContinued}
+                      error={fieldError(DAT_FIELD_IDS.administrationDate)}
+                      required={DAT_REQUIRED.administrationDate}
                       readOnly={readOnly}
-                      inline
+                      noFuture
                     />
-                  </DATAntitoxinSection_Question>
-                </Stack>
-              </Box>
-            </Collapse>
-          </Box>
-        </Collapse>
+                    <SelectField
+                      id={DAT_FIELD_IDS.administrationMode}
+                      label="Mode of administration"
+                      placeholder="Select IV or IM"
+                      value={dat.administrationMode}
+                      options={DAT_ADMINISTRATION_MODES}
+                      onChange={(administrationMode) =>
+                        change({ administrationMode })
+                      }
+                      onBlur={() =>
+                        markTouched(DAT_FIELD_IDS.administrationMode)
+                      }
+                      error={fieldError(DAT_FIELD_IDS.administrationMode)}
+                      required={DAT_REQUIRED.administrationMode}
+                      readOnly={readOnly}
+                    />
+                  </Box>
+                </DATAntitoxinSection_Question>
+
+                {/* Q5: Dose */}
+                <DATAntitoxinSection_Question number={5}>
+                  <Box sx={{ maxWidth: 420, minWidth: 0 }}>
+                    {textField(
+                      DAT_FIELD_IDS.doseUnits,
+                      "Dose administered (units)",
+                      dat.doseUnits,
+                      (doseUnits) => change({ doseUnits }),
+                      DAT_REQUIRED.doseUnits,
+                      {
+                        placeholder: "Enter dose",
+                        inputMode: "numeric",
+                        adornment: "units",
+                      },
+                    )}
+                  </Box>
+                </DATAntitoxinSection_Question>
+
+                {/* Q6: Side effects */}
+                <Box sx={DATAntitoxinSection_rowPaddingSx}>
+                  <SwitchCard
+                    id={DAT_FIELD_IDS.sideEffectsOccurred}
+                    title="6. Side effects of DAT?"
+                    checked={dat.sideEffectsOccurred}
+                    onChange={(sideEffectsOccurred) =>
+                      change({ sideEffectsOccurred })
+                    }
+                    disabled={readOnly}
+                  >
+                    <MultiChoice<DATSideEffect>
+                      id={DAT_FIELD_IDS.sideEffects}
+                      label="Select at least one side effect"
+                      options={DAT_SIDE_EFFECT_OPTIONS}
+                      selected={dat.sideEffects}
+                      onChange={(sideEffects) => change({ sideEffects })}
+                      error={fieldError(DAT_FIELD_IDS.sideEffects)}
+                      required={DAT_REQUIRED.sideEffects}
+                      disabled={readOnly}
+                    />
+                    {dat.sideEffects.includes("other") && (
+                      <Box sx={{ maxWidth: 480, mt: 1.5 }}>
+                        {textField(
+                          DAT_FIELD_IDS.otherSideEffect,
+                          "Other side effect (describe)",
+                          dat.otherSideEffect,
+                          (otherSideEffect) => change({ otherSideEffect }),
+                          DAT_REQUIRED.otherSideEffect,
+                          { placeholder: "Describe the side effect" },
+                        )}
+                      </Box>
+                    )}
+                  </SwitchCard>
+                </Box>
+
+                {/* Q7: Infusion continued? */}
+                <DATAntitoxinSection_Question number={7} variant="choice">
+                  <YesNoField
+                    id={DAT_FIELD_IDS.infusionContinued}
+                    label="DAT infusion continued?"
+                    value={dat.infusionContinued}
+                    onChange={(infusionContinued) =>
+                      change({ infusionContinued })
+                    }
+                    onBlur={() => markTouched(DAT_FIELD_IDS.infusionContinued)}
+                    error={fieldError(DAT_FIELD_IDS.infusionContinued)}
+                    required={DAT_REQUIRED.infusionContinued}
+                    readOnly={readOnly}
+                    inline
+                  />
+                </DATAntitoxinSection_Question>
+              </Stack>
+            </Box>
+          </Collapse>
+        </Box>
       </Paper>
     </Box>
   );
@@ -6392,8 +6308,6 @@ function VaccinationHistorySection() {
 const contactIsYes = (data: DiphtheriaFormData): boolean =>
   data.background.contactKnownCase === "yes";
 
-const validCount = (value: string): boolean => /^\d+$/.test(value.trim());
-
 const BACKGROUND_VALIDATION_RULES: readonly ValidationRule[] = [
   {
     id: BACKGROUND_FIELD_IDS.contactKnownCase,
@@ -6419,14 +6333,14 @@ const BACKGROUND_VALIDATION_RULES: readonly ValidationRule[] = [
     id: BACKGROUND_FIELD_IDS.householdSize,
     when: contactIsYes,
     validate: ({ background }) => {
-      if (!background.householdSize.trim()) {
-        return BACKGROUND_REQUIRED.householdSize
-          ? "Enter the household count."
-          : null;
+      if (background.livesAlone) {
+        return background.householdSize === "0"
+          ? null
+          : "Lives alone must record zero other residents.";
       }
-      return validCount(background.householdSize)
+      return /^[1-9]\d*$/.test(background.householdSize)
         ? null
-        : "Enter a non-negative whole number.";
+        : "Enter at least 1 resident, or select Lives alone.";
     },
   },
   {
@@ -6444,7 +6358,8 @@ const BACKGROUND_VALIDATION_RULES: readonly ValidationRule[] = [
     when: ({ background }) =>
       background.contactKnownCase === "yes" &&
       background.similarIllnessInFamily === "yes" &&
-      background.householdSize.trim() !== "",
+      !background.livesAlone &&
+      /^[1-9]\d*$/.test(background.householdSize),
     validate: ({ background }) =>
       background.similarIllnessDetails.trim() ||
       !BACKGROUND_REQUIRED.similarIllnessDetails
@@ -6904,7 +6819,6 @@ const TREATMENT_VALIDATION_RULES: readonly ValidationRule[] = [
     validateFields: ({ treatment }) => validateRows(treatment.antibioticRows),
   },
   {
-    when: ({ treatment }) => isDATInformationAvailable(treatment.dat),
     validateFields: ({ treatment }) => validateDAT(treatment.dat),
   },
 ];

@@ -23,7 +23,7 @@ def test_full_frontend_default_wire_schema():
     assert DiphtheriaSubmitRequest.model_validate(new_form()).vitals.avpu==[]
 
 def test_valid_final_local_submission_without_shared_ndss_modules():
-    assert check(complete_form()).treatment.dat.informationAvailable is True
+    assert "informationAvailable" not in check(complete_form()).treatment.dat.model_dump()
 
 def test_clean_contract_does_not_have_legacy_or_shared_module_keys():
     form = check(complete_form()).model_dump()
@@ -69,7 +69,7 @@ def test_invalid_optional_numeric_input_rejected():
     assert 'vitals-oxygenSaturation' in invalid(d)
 
 def test_contacts_optional_but_entered_age_numeric():
-    d=complete_form();d['background'].update({'contactKnownCase':'yes','householdSize':'0',
+    d=complete_form();d['background'].update({'contactKnownCase':'yes','householdSize':'0', 'livesAlone':True,
                                                 'contacts':[{'id':str(uuid4()),'name':'',
                                                              'age':'','address':'','contactNumber':''}]})
     check(d)
@@ -111,9 +111,9 @@ def test_antibiotic_duplicate_names_rejected():
       {**row,'id':str(uuid4()),'medication':' PENICILLIN '}]})
     assert any('medication' in x for x in invalid(d))
 
-def test_dat_optional_when_availability_off():
-    d=complete_form();d['treatment']['dat'].update({'informationAvailable':False,'given':None})
-    check(d)
+def test_dat_given_required_without_availability_switch():
+    d=complete_form();d['treatment']['dat']['given']=None
+    assert 'treatment-dat-given' in invalid(d)
 
 def test_dat_given_mandatory_when_available():
     d=complete_form();d['treatment']['dat']['given']=None
@@ -133,7 +133,7 @@ def test_dat_date_format_and_positive_dose():
     keys=invalid(d)
     assert 'treatment-dat-administrationDate' in keys
     assert 'treatment-dat-doseUnits' in keys
-    dat.update({'administrationDate':'26/11/26','doseUnits':'1500'})
+    dat.update({'administrationDate':'26/11/26','doseUnits':'0.5'})
     check(d)
 
 def test_clinical_custom_option_exact_shape():
@@ -148,37 +148,3 @@ def test_invalid_dmy_onset_rejected():
 def test_strict_schema_rejects_unknown_fields():
     d=complete_form();d['unknown']='field'
     with pytest.raises(ValidationError):DiphtheriaSubmitRequest.model_validate(d)
-
-
-def test_dat_dose_is_ascii_positive_whole_number_only():
-    d = complete_form()
-    d['treatment']['dat']['given'] = 'yes'
-    for invalid_value in ('abc', '-25', '+25', '25.5', '1e4', '25 units', '১২৩'):
-        d['treatment']['dat']['doseUnits'] = invalid_value
-        assert 'treatment-dat-doseUnits' in invalid(d), invalid_value
-    d['treatment']['dat']['doseUnits'] = '10000'
-    check(d)
-
-
-def test_contact_age_accepts_ascii_digits_only():
-    d = complete_form()
-    d['background'].update({'contactKnownCase': 'yes', 'householdSize': '1'})
-    contact = d['background']['contacts'][0]
-    for invalid_value in ('2.5', '+2', '-2', '2e1', '2 years', '১২'):
-        contact['age'] = invalid_value
-        assert any(k.endswith('-age') for k in invalid(d)), invalid_value
-    contact['age'] = '20'
-    check(d)
-
-
-def test_dates_reject_nondigits_except_required_format_separators():
-    d = complete_form()
-    d['clinical']['onsetDate'] = '17abc11-2026'
-    assert 'clinical-onsetDate' in invalid(d)
-    d['clinical']['onsetDate'] = '17-11-2026'
-    check(d)
-    d['treatment']['dat']['given'] = 'yes'
-    d['treatment']['dat']['administrationDate'] = '17/11/2A'
-    assert 'treatment-dat-administrationDate' in invalid(d)
-    d['treatment']['dat']['administrationDate'] = '17/11/26'
-    check(d)

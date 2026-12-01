@@ -1,7 +1,3 @@
-/** Diphtheria-specific NDSS payload; this is NOT the full React context state.
- * Legacy/common-NDSS fields remain internal for compatibility but do not
- * belong to the disease-specific submission or JSON preview.
- */
 import type { DiphtheriaFormData } from "../pages/DiphtheriaDemoPageBackend";
 
 export type DiphtheriaCifPayload = {
@@ -40,13 +36,13 @@ export function toDiphtheriaCifPayload(
       contactKnownCase: form.background.contactKnownCase,
       contacts: form.background.contacts,
       householdSize: form.background.householdSize,
+      livesAlone: form.background.livesAlone,
       caregiversTreated: form.background.caregiversTreated,
       similarIllnessInFamily: form.background.similarIllnessInFamily,
       similarIllnessDetails: form.background.similarIllnessDetails,
       healthcareVisit: form.background.healthcareVisit,
       healthcareVisitDate: form.background.healthcareVisitDate,
       healthcareFacility: form.background.healthcareFacility,
-      // Keep the NDSS shared Travel History integration slot when available.
       travelHistory: form.background.travelHistory,
     },
     clinical: form.clinical,

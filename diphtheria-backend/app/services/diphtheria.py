@@ -51,6 +51,7 @@ SECTION_FIELDS: dict[str, tuple[str, ...]] = {
     "background": (
         "contactKnownCase",
         "householdSize",
+        "livesAlone",
         "caregiversTreated",
         "similarIllnessInFamily",
         "similarIllnessDetails",
@@ -268,6 +269,7 @@ def to_form(
     )
 
     form["treatment"]["dat"] = deepcopy(record.treatment_dat)
+    form["treatment"]["dat"].pop("informationAvailable", None)
     form["treatment"]["antibioticRows"] = [
         {
             "id": str(row.id),

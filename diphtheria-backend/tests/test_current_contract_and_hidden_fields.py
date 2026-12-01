@@ -156,12 +156,11 @@ def test_antibiotic_future_dates_still_allowed_when_on():
     check(data)
 
 
-def test_dat_off_rejects_hidden_answers():
+def test_retired_dat_availability_rejected_by_schema():
     data = complete_form()
-    data["treatment"]["dat"].update({
-        "informationAvailable": False, "given": "yes"
-    })
-    assert "treatment-dat-given" in issues(data)
+    data["treatment"]["dat"]["informationAvailable"] = False
+    with pytest.raises(ValidationError):
+        DiphtheriaSubmitRequest.model_validate(data)
 
 
 def test_dat_no_rejects_stale_administration_data():
