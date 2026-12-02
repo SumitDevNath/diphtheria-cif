@@ -1,16 +1,3 @@
-/**
- * Diphtheria Case Investigation Form — single-file NDSS handover
- *
- * Source: user's final src.rar (2026-11-26).
- * This file combines the original frontend's internal types, constants,
- * utilities, validation, contexts, UI components, and demo page.
- * The existing MUI styling, conditional logic, submission behavior and
- * JSON preview are preserved. No backend/API request is added here.
- *
- * Dependencies: React 19, @mui/material (MUI v9), @mui/icons-material,
- * and the project's usual Emotion peer dependencies.
- */
-
 import {
   Accordion,
   AccordionDetails,
@@ -78,14 +65,10 @@ import {
 } from "./diphtheriaApi";
 import { toDiphtheriaCifPayload } from "./diphtheriaCifPayload";
 
-// ----------------------------------------------------------------------------
-// ORIGINAL SOURCE: src/components/diphtheria/constants/typography.constants.ts
-// ----------------------------------------------------------------------------
-
 const CIF_FONT_SIZES = {
   sectionHeading: "1.3rem",
   subsectionHeading: "0.9375rem",
-  clinicalGroupHeading: "1rem", // Symptoms, Signs, etc.
+  clinicalGroupHeading: "1rem",
   fieldLabel: "0.875rem",
   input: "0.875rem",
   dropdown: "0.875rem",
@@ -106,10 +89,6 @@ const CIF_FONT_WEIGHTS = {
   backgroundQuestion: 600,
   vaccinationQuestion: 600,
 } as const;
-
-// ----------------------------------------------------------------------------
-// ORIGINAL SOURCE: src/components/diphtheria/components/FieldParts.tsx
-// ----------------------------------------------------------------------------
 
 function FieldLabel({
   id,
@@ -168,7 +147,6 @@ function FieldError({ id, message }: { id: string; message?: string | null }) {
   );
 }
 
-/** Red required indicator for table headings and custom Typography labels. */
 function RequiredMark() {
   return (
     <Box
@@ -180,10 +158,6 @@ function RequiredMark() {
     </Box>
   );
 }
-
-// ----------------------------------------------------------------------------
-// ORIGINAL SOURCE: src/components/diphtheria/types/diphtheria.types.ts
-// ----------------------------------------------------------------------------
 
 type YesNo = "yes" | "no" | null;
 type YesNoUnknown = "yes" | "no" | "unknown" | null;
@@ -214,7 +188,7 @@ interface Vitals {
   heartRate: string;
   respiratoryRate: string;
   temperature: string;
-  temperatureUnit: TemperatureUnit; // Retained for old NDSS payloads; UI uses Fahrenheit.
+  temperatureUnit: TemperatureUnit;
   temperatureNotMeasured: boolean;
   bloodPressure: string;
   bloodPressureNotMeasured: boolean;
@@ -233,7 +207,7 @@ interface DiphtheriaContact {
 
 interface BackgroundInformation<TTravel = unknown> {
   contactKnownCase: YesNoUnknown;
-  contactDetails: string; // Legacy data retained; replaced by contacts in the UI.
+  contactDetails: string;
   contacts: DiphtheriaContact[];
   householdSize: string;
   livesAlone: boolean;
@@ -243,7 +217,6 @@ interface BackgroundInformation<TTravel = unknown> {
   healthcareVisit: YesNo;
   healthcareVisitDate: string;
   healthcareFacility: FacilityOption | null;
-  /** Opaque until the external Travel History contract is available. */
   travelHistory: TTravel | null;
 }
 
@@ -333,17 +306,6 @@ export interface DiphtheriaFormData<TTravel = unknown> {
 type FormSectionKey = keyof DiphtheriaFormData;
 type FormFieldErrors = Record<string, string>;
 
-// ----------------------------------------------------------------------------
-// ORIGINAL SOURCE: src/components/diphtheria/constants/required.constants.ts
-// ----------------------------------------------------------------------------
-
-/**
- * Single source of truth for mandatory fields.
- * A true value means required ONLY while the field is applicable/visible.
- * A false value permits empty input but does not allow malformed entered data.
- * Toggle switches are optional, and their dependent fields use conditional rules.
- * External NDSS Travel History fields have their own validation contract.
- */
 type RequiredFieldsShape = {
   identification: Record<keyof CaseIdentification, boolean>;
   vitals: Record<Exclude<keyof Vitals, "temperatureUnit">, boolean>;
@@ -666,21 +628,8 @@ function focusFirstInvalidField(errors: Record<string, string>): void {
   });
 }
 
-// ----------------------------------------------------------------------------
-// ORIGINAL SOURCE: src/components/diphtheria/utils/date.utils.ts
-// ----------------------------------------------------------------------------
-
-/**
- * Keep only ASCII digits in numeric-only text inputs, including pasted text.
- * A text input is intentional: HTML number inputs accept +, -, e and decimal points.
- */
 const digitsOnly = (value: string): string => value.replace(/[^0-9]/g, "");
 
-/**
- * The user types numbers only; date separators are inserted by the field.
- * Other punctuation/letters are never stored in React state.
- * DD-MM-YYYY uses eight digits; DAT DD/MM/YY uses six digits.
- */
 function formatDigitOnlyDateInput(
   value: string,
   format: "DD-MM-YYYY" | "DD/MM/YY",
@@ -994,14 +943,12 @@ function applyFormAction(
         return { ...data, background: next };
       }
 
-      // Lives alone records zero others; otherwise require an integer of at least 1.
       if (next.livesAlone) next.householdSize = "0";
       if (next.householdSize.trim() === "" || next.livesAlone) {
         next.similarIllnessInFamily = "no";
         next.similarIllnessDetails = "";
       }
 
-      // A visible switch begins in the OFF position.
       next.similarIllnessInFamily ??= "no";
       next.healthcareVisit ??= "no";
 
@@ -1175,7 +1122,6 @@ function DiphtheriaFormProvider({
     [mutate],
   );
 
-  // NEW: Explicit Add Row action.
   const addAntibioticRow = useCallback(() => {
     mutate((previous) => {
       if (previous.treatment.antibioticsAdministered !== "yes") {
@@ -1234,8 +1180,6 @@ function DiphtheriaFormProvider({
     [mutate],
   );
 
-  // Retained for compatibility. Touching does not
-  // show error messages before Submit.
   const markTouched = useCallback((id: string) => {
     setTouched((previous) =>
       previous[id] ? previous : { ...previous, [id]: true },
@@ -1345,10 +1289,6 @@ function useDiphtheriaForm() {
     ...useDiphtheriaFormActions(),
   };
 }
-
-// ----------------------------------------------------------------------------
-// ORIGINAL SOURCE: src/components/diphtheria/components/FormJsonPreview.tsx
-// ----------------------------------------------------------------------------
 
 function FormJsonPreview() {
   const { data } = useDiphtheriaFormValues();
@@ -1511,10 +1451,6 @@ function FormJsonPreview() {
   );
 }
 
-// ----------------------------------------------------------------------------
-// ORIGINAL SOURCE: src/components/diphtheria/validation/travel.integration.validation.ts
-// ----------------------------------------------------------------------------
-
 const TRAVEL_HISTORY_FIELD_ID = "background-travelHistory";
 
 type TravelHistoryValidator = (value: unknown) => string | null;
@@ -1546,10 +1482,6 @@ function createTravelHistoryValidationRule({
     },
   };
 }
-
-// ----------------------------------------------------------------------------
-// ORIGINAL SOURCE: src/components/diphtheria/components/FormSubmit.tsx
-// ----------------------------------------------------------------------------
 
 type DiphtheriaSubmitHandler = (
   data: DiphtheriaFormData,
@@ -1769,10 +1701,6 @@ function FormSubmit({ validationRules, onSubmit }: FormSubmitProps) {
   );
 }
 
-// ----------------------------------------------------------------------------
-// ORIGINAL SOURCE: src/components/diphtheria/components/SectionHeader.tsx
-// ----------------------------------------------------------------------------
-
 interface SectionHeaderProps {
   id: string;
   title: string;
@@ -1781,7 +1709,6 @@ interface SectionHeaderProps {
   children?: ReactNode;
 }
 
-// Centralized icons for each section.
 const SECTION_ICONS = {
   identification: BadgeOutlinedIcon,
   vitals: MonitorHeartOutlinedIcon,
@@ -1903,10 +1830,6 @@ function SectionHeader({
   );
 }
 
-// ----------------------------------------------------------------------------
-// ORIGINAL SOURCE: src/components/diphtheria/constants/clinical.constants.ts
-// ----------------------------------------------------------------------------
-
 interface ClinicalGroupDefinition {
   key: ClinicalGroupKey;
   number: string;
@@ -1995,10 +1918,6 @@ const CLINICAL_FIELD_IDS = {
 
 const CLINICAL_REQUIRED = REQUIRED_FIELDS.clinical;
 
-// ----------------------------------------------------------------------------
-// ORIGINAL SOURCE: src/components/diphtheria/fields/DateField.tsx
-// ----------------------------------------------------------------------------
-
 interface DateFieldProps extends DateConstraints {
   id: string;
   label: string;
@@ -2029,8 +1948,6 @@ function DateField({
 }: DateFieldProps) {
   const pickerRef = useRef<HTMLInputElement>(null);
 
-  // Validation errors are supplied by Context
-  // only after Submit Form has been clicked.
   const message = error;
 
   const parseDate = displayFormat === "DD/MM/YY" ? datDateToIso : dmyToIso;
@@ -2152,10 +2069,6 @@ function DateField({
   );
 }
 
-// ----------------------------------------------------------------------------
-// ORIGINAL SOURCE: src/components/diphtheria/components/ClinicalOnsetHeaderField.tsx
-// ----------------------------------------------------------------------------
-
 function ClinicalOnsetHeaderField() {
   const { data, update, fieldError, markTouched, readOnly } =
     useDiphtheriaForm();
@@ -2232,10 +2145,6 @@ function ClinicalOnsetHeaderField() {
   );
 }
 
-// ----------------------------------------------------------------------------
-// ORIGINAL SOURCE: src/components/diphtheria/constants/background.constants.ts
-// ----------------------------------------------------------------------------
-
 type BackgroundFieldKey = Exclude<keyof BackgroundInformation, "travelHistory">;
 
 const BACKGROUND_FIELD_IDS = {
@@ -2258,10 +2167,6 @@ const BACKGROUND_REQUIRED = REQUIRED_FIELDS.background;
 
 const CAREGIVER_COUNT_OPTIONS: readonly string[] = ["0", "1", "2", "3", "3+"];
 
-// ----------------------------------------------------------------------------
-// ORIGINAL SOURCE: src/components/diphtheria/fields/ChoiceField.tsx
-// ----------------------------------------------------------------------------
-
 interface ChoiceProps<T extends string> {
   id: string;
   label: string;
@@ -2272,7 +2177,6 @@ interface ChoiceProps<T extends string> {
   error?: string;
   readOnly?: boolean;
   required?: boolean;
-  /** Place the question label and choices side by side when space allows. */
   inline?: boolean;
 }
 
@@ -2326,8 +2230,6 @@ function ChoiceField<T extends string>({
           exclusive
           value={value}
           onChange={(_, nextValue: string | null) => {
-            // MUI returns null when the active button is clicked again.
-            // Keep the selection until the user chooses another option.
             if (nextValue === null) return;
 
             const selected = options.find(
@@ -2355,7 +2257,6 @@ function ChoiceField<T extends string>({
                 bgcolor: "#EAF3FF",
                 color: "#164CA4",
               },
-              // Other options look subdued after a selection, but stay clickable.
               ...(value !== null && {
                 "&:not(.Mui-selected)": {
                   bgcolor: "#F2F4F7",
@@ -2391,10 +2292,6 @@ function YesNoUnknownField(
 ) {
   return <ChoiceField {...props} options={YES_NO_UNKNOWN_OPTIONS} />;
 }
-
-// ----------------------------------------------------------------------------
-// ORIGINAL SOURCE: src/components/diphtheria/fields/ToggleSwitch.tsx
-// ----------------------------------------------------------------------------
 
 interface ToggleSwitchProps {
   id?: string;
@@ -2454,10 +2351,6 @@ function ToggleSwitch({
   );
 }
 
-// ----------------------------------------------------------------------------
-// ORIGINAL SOURCE: src/components/diphtheria/fields/FacilityAutocomplete.tsx
-// ----------------------------------------------------------------------------
-
 interface FacilityAutocompleteProps {
   id: string;
   label: string;
@@ -2485,7 +2378,6 @@ function FacilityAutocomplete({
   required = false,
   readOnly = false,
 }: FacilityAutocompleteProps) {
-  // Only show form-validation errors supplied by Context.
   const message = error;
 
   return (
@@ -2537,10 +2429,6 @@ function FacilityAutocomplete({
     </Box>
   );
 }
-
-// ----------------------------------------------------------------------------
-// ORIGINAL SOURCE: src/components/diphtheria/fields/SelectField.tsx
-// ----------------------------------------------------------------------------
 
 interface SelectFieldProps<T extends string | number> {
   id: string;
@@ -2619,10 +2507,6 @@ function SelectField<T extends string | number>({
     </Box>
   );
 }
-
-// ----------------------------------------------------------------------------
-// ORIGINAL SOURCE: src/components/diphtheria/fields/ValidatedField.tsx
-// ----------------------------------------------------------------------------
 
 interface ValidatedFieldProps {
   id: string;
@@ -2736,11 +2620,6 @@ function NumberField(
   );
 }
 
-// ----------------------------------------------------------------------------
-// ORIGINAL SOURCE: src/components/diphtheria/fields/ContactDetailsRows.tsx
-// ----------------------------------------------------------------------------
-
-/** Contact details are optional. Only filled-in age values are checked for validity. */
 function ContactDetailsRows() {
   const { data, update, readOnly, markTouched, fieldError } =
     useDiphtheriaForm();
@@ -2873,10 +2752,6 @@ function ContactDetailsRows() {
     </Box>
   );
 }
-
-// ----------------------------------------------------------------------------
-// ORIGINAL SOURCE: src/components/diphtheria/sections/BackgroundInformationSection.tsx
-// ----------------------------------------------------------------------------
 
 interface TravelHistoryBridge {
   value: unknown;
@@ -3256,27 +3131,6 @@ function BackgroundInformationSection({
                       readOnly={readOnly}
                       required={BACKGROUND_REQUIRED.caregiversTreated}
                     />
-                    {background.caregiversTreated !== null && !readOnly && (
-                      <Button
-                        type="button"
-                        size="small"
-                        variant="text"
-                        onClick={() =>
-                          update({
-                            section: "background",
-                            patch: { caregiversTreated: null },
-                          })
-                        }
-                        sx={{
-                          textTransform: "none",
-                          fontSize: "0.75rem",
-                          px: 0.5,
-                          mt: 0.5,
-                        }}
-                      >
-                        Clear selection
-                      </Button>
-                    )}
                   </BackgroundInformationSection_Question>
                 </Box>
               </Box>
@@ -3440,10 +3294,6 @@ function BackgroundInformationSection({
     </Box>
   );
 }
-
-// ----------------------------------------------------------------------------
-// ORIGINAL SOURCE: src/components/diphtheria/sections/CaseIdentificationSection.tsx
-// ----------------------------------------------------------------------------
 
 const CaseIdentificationSection_fieldSx = {
   minWidth: 0,
@@ -3620,10 +3470,6 @@ function CaseIdentificationSection() {
   );
 }
 
-// ----------------------------------------------------------------------------
-// ORIGINAL SOURCE: src/components/diphtheria/fields/CheckboxGroup.tsx
-// ----------------------------------------------------------------------------
-
 const CLINICAL_GROUP_ICONS = {
   [CLINICAL_FIELD_IDS.symptoms]: SickOutlinedIcon,
   [CLINICAL_FIELD_IDS.signs]: VisibilityOutlinedIcon,
@@ -3704,8 +3550,6 @@ function CheckboxGroup({
       (item) => CheckboxGroup_normalize(item) === CheckboxGroup_normalize(name),
     );
 
-    // Duplicate or unfinished entries are reported
-    // by Context validation after Submit.
     if (exists) return;
 
     commit({
@@ -3724,7 +3568,6 @@ function CheckboxGroup({
     });
   };
 
-  // The parent provides errors only after Submit Form.
   const message = error;
 
   const GroupIcon =
@@ -3953,10 +3796,6 @@ function CheckboxGroup({
     </Box>
   );
 }
-
-// ----------------------------------------------------------------------------
-// ORIGINAL SOURCE: src/components/diphtheria/sections/ClinicalDetailsSection.tsx
-// ----------------------------------------------------------------------------
 
 interface ClinicalDetailsSectionProps {
   facilityOptions: readonly FacilityOption[];
@@ -4234,10 +4073,6 @@ function ClinicalDetailsSection({
   );
 }
 
-// ----------------------------------------------------------------------------
-// ORIGINAL SOURCE: src/components/diphtheria/constants/treatment.constants.ts
-// ----------------------------------------------------------------------------
-
 const OTHER_MEDICATION = "Other — specify";
 
 const PREDEFINED_MEDICATIONS: readonly string[] = MEDICATION_OPTIONS.filter(
@@ -4314,10 +4149,6 @@ const DAT_SIDE_EFFECT_OPTIONS: readonly Option<DATSideEffect>[] = [
   { value: "febrile_reaction", label: "Febrile reaction" },
   { value: "other", label: "Other" },
 ];
-
-// ----------------------------------------------------------------------------
-// ORIGINAL SOURCE: src/components/diphtheria/fields/MedicationRow.tsx
-// ----------------------------------------------------------------------------
 
 interface MedicationRowProps {
   row: AntibioticRow;
@@ -4593,7 +4424,6 @@ function MedicationRow({ row, index, rows, showRemove }: MedicationRowProps) {
         </Box>
       </TableCell>
 
-      {/* REMOVE BUTTON: MULTIPLE ROWS ONLY */}
       {showRemove && (
         <TableCell
           sx={{
@@ -4627,14 +4457,6 @@ function MedicationRow({ row, index, rows, showRemove }: MedicationRowProps) {
     </TableRow>
   );
 }
-
-// ----------------------------------------------------------------------------
-// ORIGINAL SOURCE: src/components/diphtheria/sections/DATAntitoxinSection.tsx
-// ----------------------------------------------------------------------------
-
-/* -------------------------------------------------------------------------- */
-/* Design tokens                                                              */
-/* -------------------------------------------------------------------------- */
 
 const DATAntitoxinSection_t = {
   ink: "#17365F",
@@ -4948,7 +4770,6 @@ function DATAntitoxinSection() {
   const { data, update, fieldError, markTouched, readOnly } =
     useDiphtheriaForm();
 
-  // Existing saved investigations may predate the new DAT section.
   const dat = data.treatment.dat ?? createInitialDATInformation();
 
   const change = (patch: Partial<DATInformation>) => {
@@ -5122,7 +4943,6 @@ function DATAntitoxinSection() {
                     sx={{
                       flex: 1,
                       minWidth: 150,
-                      // Only hide this SelectField's duplicate label, not its error.
                       "& .MuiFormLabel-root": { display: "none" },
                     }}
                   >
@@ -5367,10 +5187,6 @@ function DATAntitoxinSection() {
   );
 }
 
-// ----------------------------------------------------------------------------
-// ORIGINAL SOURCE: src/components/diphtheria/sections/TreatmentInformationSection.tsx
-// ----------------------------------------------------------------------------
-
 function AntibioticTherapySwitch() {
   const { data, update, readOnly, fieldError } = useDiphtheriaForm();
 
@@ -5524,7 +5340,6 @@ function TreatmentInformationSection() {
         boxSizing: "border-box",
       }}
     >
-      {/* Antibiotic therapy is a separate subsection, regardless of switch state. */}
       <Paper
         component="section"
         variant="outlined"
@@ -5702,10 +5517,6 @@ function TreatmentInformationSection() {
   );
 }
 
-// ----------------------------------------------------------------------------
-// ORIGINAL SOURCE: src/components/diphtheria/constants/vitals.constants.ts
-// ----------------------------------------------------------------------------
-
 type VitalInputKey = Exclude<keyof Vitals, "temperatureUnit">;
 
 const VITALS_FIELD_IDS = {
@@ -5752,10 +5563,6 @@ const NUMERIC_VITAL_FIELDS = {
 
 type NumericVitalKey = keyof typeof NUMERIC_VITAL_FIELDS;
 
-// ----------------------------------------------------------------------------
-// ORIGINAL SOURCE: src/components/diphtheria/utils/temperature.utils.ts
-// ----------------------------------------------------------------------------
-
 const NUMBER_PATTERN = /^[+-]?(?:\d+(?:\.\d+)?|\.\d+)$/;
 
 function isValidTemperatureNumber(value: string): boolean {
@@ -5780,17 +5587,8 @@ function convertTemperature(
   const result =
     from === "C" ? (temperature * 9) / 5 + 32 : ((temperature - 32) * 5) / 9;
 
-  // Two decimal places prevent excessive display precision.
   return String(Number(result.toFixed(2)));
 }
-
-// ----------------------------------------------------------------------------
-// ORIGINAL SOURCE: src/components/diphtheria/sections/VitalsSection.tsx
-// ----------------------------------------------------------------------------
-
-/* -------------------------------------------------------------------------- */
-/* Design tokens (shared with DATAntitoxinSection)                            */
-/* -------------------------------------------------------------------------- */
 
 const VitalsSection_t = {
   ink: "#17365F",
@@ -5802,12 +5600,6 @@ const VitalsSection_t = {
   inputBorder: "#C9D9EF",
 } as const;
 
-/**
- * Applied to every grid cell. Inputs share one height (42px) and one font
- * size (0.875rem) with the DAT section. A cell marked data-skipped="true"
- * (a "Not measured" vital) gets a tinted field so it reads as intentionally
- * skipped rather than just empty.
- */
 const cellSx = {
   minWidth: 0,
   width: "100%",
@@ -5852,7 +5644,7 @@ function NotMeasuredOption({
       sx={{
         m: 0,
         mt: 0.5,
-        ml: -0.5, // pull the checkbox edge flush with the input's left edge
+        ml: -0.5,
         "& .MuiFormControlLabel-label": {
           fontSize: "0.8125rem",
           color: VitalsSection_t.muted,
@@ -5887,8 +5679,6 @@ function VitalsSection() {
       ? convertTemperature(vitals.temperature, "C", "F")
       : vitals.temperature;
 
-  // Keep the existing NDSS bloodPressure string (e.g. "120/80") while
-  // presenting systolic and diastolic as two independent numeric inputs.
   const [bpSystolic = "", bpDiastolic = ""] = vitals.bloodPressure.split("/");
   const updateBloodPressure = (
     part: "systolic" | "diastolic",
@@ -5905,8 +5695,6 @@ function VitalsSection() {
     });
   };
 
-  // For existing NDSS data saved in Celsius, convert its value once
-  // without silently reinterpreting the original numeric quantity.
   useEffect(() => {
     if (vitals.temperatureUnit === "C") {
       update({
@@ -6206,7 +5994,7 @@ function VitalsSection() {
                   m: 0,
                   pl: 0.5,
                   pr: 1.75,
-                  minHeight: 42, // same height as the text inputs beside it
+                  minHeight: 42,
                   border: `1px solid ${isSelected ? VitalsSection_t.accent : VitalsSection_t.inputBorder}`,
                   borderRadius: "8px",
                   bgcolor: isSelected
@@ -6262,25 +6050,6 @@ function VitalsSection() {
   );
 }
 
-// ----------------------------------------------------------------------------
-// ORIGINAL SOURCE: src/components/diphtheria/sections/VaccinationHistorySection.tsx
-// ----------------------------------------------------------------------------
-
-/**
- * The vaccination questionnaire is already implemented in a reusable NDSS
- * module. Do not render or validate a second set of vaccination inputs here.
- *
- * Handoff contract (see types/diphtheria.types.ts and
- * constants/vaccination.constants.ts):
- * - available: whether vaccination history is available
- * - source: "card" (By Card) or "history" (History), if available
- * - doses: count of Diphtheria-containing vaccine doses, including zero
- * - lastVaccinationDate: when history is available and doses > 0
- *
- * The shared vaccination component must own its own validation/persistence.
- * The legacy vaccination object in the CIF payload is retained for compatibility;
- * this placeholder does not populate or validate it.
- */
 function VaccinationHistorySection() {
   return (
     <Box sx={{ px: { xs: 1.5, sm: 2 }, py: 2, minWidth: 0 }}>
@@ -6300,10 +6069,6 @@ function VaccinationHistorySection() {
     </Box>
   );
 }
-
-// ----------------------------------------------------------------------------
-// ORIGINAL SOURCE: src/components/diphtheria/validation/background.validation.ts
-// ----------------------------------------------------------------------------
 
 const contactIsYes = (data: DiphtheriaFormData): boolean =>
   data.background.contactKnownCase === "yes";
@@ -6398,10 +6163,6 @@ const BACKGROUND_VALIDATION_RULES: readonly ValidationRule[] = [
   },
 ];
 
-// ----------------------------------------------------------------------------
-// ORIGINAL SOURCE: src/components/diphtheria/validation/clinical.validation.ts
-// ----------------------------------------------------------------------------
-
 const clinical_validation_normalize = (value: string): string =>
   value.trim().replace(/\s+/g, " ").toLowerCase();
 
@@ -6427,7 +6188,6 @@ function validateClinicalSelection(
   const selected = selection.selected.map(clinical_validation_normalize);
   const draft = clinical_validation_normalize(selection.otherDraft);
 
-  // Validate saved custom choices.
   if (
     custom.some((name) => name.length === 0) ||
     new Set(custom).size !== custom.length ||
@@ -6436,7 +6196,6 @@ function validateClinicalSelection(
     return "Custom options must be unique.";
   }
 
-  // Validate selected choices.
   if (
     selected.some((name) => name.length === 0) ||
     new Set(selected).size !== selected.length
@@ -6450,7 +6209,6 @@ function validateClinicalSelection(
     return "Remove invalid selections.";
   }
 
-  // Other requires a saved, selected custom value.
   if (selection.otherSelected) {
     if (draft) {
       if (allowed.has(draft)) {
@@ -6467,7 +6225,6 @@ function validateClinicalSelection(
     }
   }
 
-  // Mandatory checkbox-group validation.
   if (required && selection.selected.length === 0) {
     return `Select at least one ${title.toLowerCase()} option.`;
   }
@@ -6580,10 +6337,6 @@ const CLINICAL_VALIDATION_RULES: readonly ValidationRule[] = [
   },
 ];
 
-// ----------------------------------------------------------------------------
-// ORIGINAL SOURCE: src/components/diphtheria/validation/identification.validation.ts
-// ----------------------------------------------------------------------------
-
 function createIdentificationValidationRules(): readonly ValidationRule[] {
   return [
     {
@@ -6617,10 +6370,6 @@ function createIdentificationValidationRules(): readonly ValidationRule[] {
     },
   ];
 }
-
-// ----------------------------------------------------------------------------
-// ORIGINAL SOURCE: src/components/diphtheria/validation/treatment.validation.ts
-// ----------------------------------------------------------------------------
 
 function validateRows(rows: readonly AntibioticRow[]): FormFieldErrors {
   const errors: FormFieldErrors = {};
@@ -6823,10 +6572,6 @@ const TREATMENT_VALIDATION_RULES: readonly ValidationRule[] = [
   },
 ];
 
-// ----------------------------------------------------------------------------
-// ORIGINAL SOURCE: src/components/diphtheria/validation/vitals.validation.ts
-// ----------------------------------------------------------------------------
-
 type NumericKey = "heartRate" | "respiratoryRate" | "oxygenSaturation";
 type NumericFormat = "integer" | "unsignedDecimal" | "signedDecimal";
 
@@ -6898,7 +6643,6 @@ const VITALS_VALIDATION_RULES: readonly ValidationRule[] = [
     id: VITALS_FIELD_IDS.temperature,
     validate: ({ vitals }) => {
       if (vitals.temperatureNotMeasured) return null;
-      // Preserve support for old C-valued records while the UI converts them.
       if (vitals.temperatureUnit !== "C" && vitals.temperatureUnit !== "F") {
         return "Invalid temperature unit.";
       }
@@ -6943,12 +6687,6 @@ const VITALS_VALIDATION_RULES: readonly ValidationRule[] = [
   },
 ];
 
-// ----------------------------------------------------------------------------
-// ORIGINAL SOURCE: src/components/diphtheria/DiphtheriaInvestigationForm.tsx
-// ----------------------------------------------------------------------------
-
-// Vaccination inputs and validation are owned by the existing shared NDSS module.
-
 interface DiphtheriaInvestigationFormProps extends Omit<
   DiphtheriaFormProviderProps,
   "children" | "implementedSections"
@@ -6960,8 +6698,6 @@ interface DiphtheriaInvestigationFormProps extends Omit<
   renderTravelHistory?: TravelHistoryRenderer;
   validateTravelHistory?: TravelHistoryValidator;
 
-  // Optional common-NDSS props retained for embedding compatibility;
-  // this disease-specific form no longer uses them to show Pregnancy Status.
   dateOfBirth?: string | null;
   sex?: string | null;
 
@@ -7150,17 +6886,6 @@ function DiphtheriaInvestigationForm({
   );
 }
 
-// ----------------------------------------------------------------------------
-// ORIGINAL SOURCE: src/components/diphtheria/constants/mockFacilities.ts
-// ----------------------------------------------------------------------------
-
-/**
- * Development-only fixtures.
- * These are NOT official DGHS facility identifiers.
- *
- * Replace this data at the application boundary when the
- * approved DGHS facility provider becomes available.
- */
 const MOCK_FACILITIES: readonly FacilityOption[] = [
   {
     id: "mock-facility-001",
@@ -7175,10 +6900,6 @@ const MOCK_FACILITIES: readonly FacilityOption[] = [
     name: "Demo Healthcare Facility C",
   },
 ];
-
-// ----------------------------------------------------------------------------
-// ORIGINAL SOURCE: src/pages/DiphtheriaDemoPage.tsx
-// ----------------------------------------------------------------------------
 
 export default function DiphtheriaDemoPageBackend() {
   const savedInvestigation = useRef<{ id: string; etag: string } | null>(null);
