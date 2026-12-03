@@ -11,7 +11,6 @@ export type DiphtheriaCifPayload = {
   treatment: DiphtheriaFormData["treatment"];
 };
 
-/** Explicit allow-list: never mutate the form's React Context data. */
 export function toDiphtheriaCifPayload(
   form: DiphtheriaFormData,
 ): DiphtheriaCifPayload {

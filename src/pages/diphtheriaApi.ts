@@ -1,13 +1,3 @@
-/**
- * Diphtheria CIF API adapter.
- * The existing form controls validation and JSON structure; this module only
- * transports the validated payload and returns PostgreSQL record metadata.
- *
- * LOCAL USE ONLY: VITE_DIPH_LOCAL_API_ENABLED=true sends the local dev marker
- * only in Vite development and only to a loopback FastAPI address.
- * NDSS integration: supply an approved access token via options.accessToken;
- * never obtain or store a refresh token here.
- */
 import type { DiphtheriaFormData } from "../pages/DiphtheriaDemoPageBackend";
 import {
   toDiphtheriaCifPayload,
@@ -34,7 +24,6 @@ export interface DiphtheriaApiResult {
 }
 
 export interface DiphtheriaApiOptions {
-  /** Injected by the approved NDSS host application, never hard-coded. */
   accessToken?: string;
 }
 

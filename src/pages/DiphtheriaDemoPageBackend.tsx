@@ -172,7 +172,6 @@ interface Option<T extends string | number = string> {
   label: string;
 }
 
-/** The DGHS provider should supply stable IDs and display names. */
 interface FacilityOption {
   id: string;
   name: string;
@@ -293,7 +292,6 @@ interface TreatmentInformation {
   dat: DATInformation;
 }
 
-/** Date strings use DD-MM-YYYY; incomplete entries are permitted in state. */
 export interface DiphtheriaFormData<TTravel = unknown> {
   identification: CaseIdentification;
   vitals: Vitals;
@@ -1806,7 +1804,6 @@ function SectionHeader({
           </Typography>
         </Box>
 
-        {/* RIGHT HEADER CONTENT */}
         {rightContent && (
           <Box
             sx={{
@@ -2085,7 +2082,6 @@ function ClinicalOnsetHeaderField() {
         minWidth: 0,
       }}
     >
-      {/* QUESTION TEXT */}
       <Typography
         component="label"
         htmlFor={CLINICAL_FIELD_IDS.onsetDate}
@@ -2107,7 +2103,6 @@ function ClinicalOnsetHeaderField() {
         {CLINICAL_REQUIRED.onsetDate && <RequiredMark />}
       </Typography>
 
-      {/* DATE INPUT */}
       <Box
         sx={{
           width: { xs: "100%", md: 185 },
@@ -2956,11 +2951,9 @@ function BackgroundInformationSection({
           />
         </BackgroundInformationSection_Question>
 
-        {/* Keep existing dependent questions gated by Q1 = Yes. */}
         <Collapse in={contactIsYes} unmountOnExit>
           <Box sx={{ borderTop: `1px solid ${design.divider}` }}>
             <Stack divider={<Divider sx={{ borderColor: design.divider }} />}>
-              {/* Contact rows and external Travel History are Q1 follow-ups. */}
               <Box sx={BackgroundInformationSection_rowPaddingSx}>
                 <Box
                   sx={{
@@ -3361,7 +3354,6 @@ function CaseIdentificationSection() {
         minWidth: 0,
       }}
     >
-      {/* OCCUPATION — predefined choices with an Other specification. */}
       <Box sx={CaseIdentificationSection_fieldSx}>
         <SelectField<string>
           id={IDENTIFICATION_FIELD_IDS.occupation}
@@ -3412,7 +3404,6 @@ function CaseIdentificationSection() {
         )}
       </Box>
 
-      {/* SCHOOL / MADRASHA NAME — shown only for Teacher or Student. */}
       {showSchool && (
         <Box sx={CaseIdentificationSection_fieldSx}>
           <FieldLabel
@@ -3450,7 +3441,6 @@ function CaseIdentificationSection() {
         </Box>
       )}
 
-      {/* ETHNICITY — closed dropdown with exactly three choices. */}
       <Box sx={CaseIdentificationSection_fieldSx}>
         <SelectField<Ethnicity>
           id={IDENTIFICATION_FIELD_IDS.ethnicity}
@@ -3594,7 +3584,6 @@ function CheckboxGroup({
         bgcolor: "#F6F9FE",
       }}
     >
-      {/* GROUP HEADER */}
       <Box
         sx={{
           display: "flex",
@@ -3640,7 +3629,6 @@ function CheckboxGroup({
         </Typography>
       </Box>
 
-      {/* PREDEFINED OPTIONS */}
       <FormGroup sx={{ minWidth: 0, gap: 0.2 }}>
         {options.map((option) => (
           <FormControlLabel
@@ -3683,7 +3671,6 @@ function CheckboxGroup({
         />
       </FormGroup>
 
-      {/* CUSTOM OPTION INPUT */}
       {value.otherSelected && (!readOnly || Boolean(value.otherDraft)) && (
         <Stack
           direction={{ xs: "column", sm: "row" }}
@@ -3752,7 +3739,6 @@ function CheckboxGroup({
         </Stack>
       )}
 
-      {/* SAVED CUSTOM OPTIONS */}
       {value.customOptions.length > 0 && (
         <Stack
           direction="row"
@@ -3845,7 +3831,6 @@ function ClinicalDetailsSection({
         boxSizing: "border-box",
       }}
     >
-      {/* FOUR CLINICAL CHECKBOX GROUPS */}
       <Box
         sx={{
           display: "grid",
@@ -3896,7 +3881,6 @@ function ClinicalDetailsSection({
           minWidth: 0,
         }}
       >
-        {/* Heading on the left, compact toggle question and switch on the right. */}
         <Box
           sx={{
             display: "flex",
@@ -4140,8 +4124,8 @@ const DAT_PRETREATMENT_OPTIONS: readonly Option<DATPreTreatment>[] = [
 ];
 
 const DAT_ADMINISTRATION_MODES: readonly Option<DATAdministrationMode>[] = [
-  { value: "iv", label: "IV" },
-  { value: "im", label: "IM" },
+  { value: "iv", label: "IV (Intravenous)" },
+  { value: "im", label: "IM (Intramuscular)" },
 ];
 
 const DAT_SIDE_EFFECT_OPTIONS: readonly Option<DATSideEffect>[] = [
@@ -4909,7 +4893,6 @@ function DATAntitoxinSection() {
                 inline
               />
 
-              {/* Restore the previous inline reason + dropdown layout only for No. */}
               {dat.given === "no" && (
                 <Box
                   sx={{
@@ -5509,7 +5492,6 @@ function TreatmentInformationSection() {
         )}
       </Paper>
 
-      {/* DAT remains independent and is always visible below its own heading. */}
       <Box sx={{ mt: 1, minWidth: 0 }}>
         <DATAntitoxinSection />
       </Box>
@@ -5796,7 +5778,6 @@ function VitalsSection() {
       {renderNumericField("heartRate")}
       {renderNumericField("respiratoryRate")}
 
-      {/* Temperature is Fahrenheit-only. */}
       <Box
         sx={cellSx}
         data-skipped={vitals.temperatureNotMeasured ? "true" : undefined}
@@ -5858,7 +5839,6 @@ function VitalsSection() {
         />
       </Box>
 
-      {/* BP — label and placeholder do not include an example. */}
       <Box
         sx={cellSx}
         data-skipped={vitals.bloodPressureNotMeasured ? "true" : undefined}
@@ -5970,7 +5950,6 @@ function VitalsSection() {
 
       {renderNumericField("oxygenSaturation")}
 
-      {/* AVPU: multiple responses except Unresponsive, which is exclusive. */}
       <Box
         sx={{
           ...cellSx,
